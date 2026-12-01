@@ -23,31 +23,35 @@ class GroupManager {
 
     // Keep track of next available group ID
     this.nextGroupId = 1;
+
+    // Suffix for generated IDs; set per client in multiplayer so that IDs
+    // created independently by different players can never be equal
+    this.idNamespace = "";
   }
 
   /**
    * Initialize the group manager with existing pieces
    * This should be called after pieces are loaded/created
    * GroupManager is responsible for assigning groupIds to pieces
+   *
+   * Group IDs that pieces already carry (saved game, remote multiplayer state)
+   * are kept, so all multiplayer clients refer to a group by the same ID and
+   * repeated calls do not renumber groups.
    */
   initialize() {
     // Clear existing groups
     this.groups.clear();
 
-    // Assign groupIds to pieces and group them
     const piecesByGroup = new Map();
+    const ungroupedPieces = [];
 
     state.pieces.forEach((piece) => {
-      // Get groupId from piece (from deserialized data or null)
-      let groupId = piece.groupId;
-
-      // If no groupId, generate a unique one (new pieces)
+      const groupId = piece.groupId;
       if (!groupId) {
-        groupId = `g${piece.id}`;
-        piece._setGroupId(groupId);
+        ungroupedPieces.push(piece);
+        return;
       }
 
-      // Get existing array or create new one
       let groupPieces = piecesByGroup.get(groupId);
       if (!groupPieces) {
         groupPieces = [];
@@ -56,7 +60,9 @@ class GroupManager {
       groupPieces.push(piece);
     });
 
-    // Create Group instances for each group
+    // Generated IDs must start above every ID that is kept
+    this.updateNextGroupId();
+
     piecesByGroup.forEach((pieces, groupId) => {
       // Find connected components to handle potentially fragmented groups
       const components = Group._findConnectedComponents(pieces);
@@ -67,35 +73,47 @@ class GroupManager {
         );
       }
 
-      // Create a new group for each component
+      // The largest component keeps the existing ID, other fragments get new ones
+      const keepingComponent = components.reduce((largest, current) =>
+        current.length > largest.length ? current : largest,
+      );
+
       components.forEach((componentPieces) => {
-        const newGroupId = this.generateGroupId();
+        const id =
+          componentPieces === keepingComponent
+            ? groupId
+            : this.generateGroupId();
 
-        // Update pieces with their new groupId
-        componentPieces.forEach((piece) => {
-          piece._setGroupId(newGroupId);
-        });
-
-        const group = new Group(newGroupId, componentPieces, {
+        const group = new Group(id, componentPieces, {
           validateConnectivity: false,
         });
-        this.groups.set(newGroupId, group);
+        this.groups.set(id, group);
       });
     });
+
+    ungroupedPieces.forEach((piece) => this.createSinglePieceGroup(piece));
 
     console.log(
       `[GroupManager] Initialized with ${this.groups.size} groups for ${state.pieces.length} pieces`,
     );
+  }
 
-    this.updateNextGroupId();
+  /**
+   * Set the suffix appended to generated group IDs.
+   * @param {string} namespace - Token unique to this client, or empty for none
+   */
+  setIdNamespace(namespace) {
+    this.idNamespace = namespace || "";
   }
 
   /**
    * Generate a unique group ID
-   * @returns {string} A unique group ID in the format "g<number>"
+   * @returns {string} A unique group ID in the format "g<number>", or
+   *   "g<number>-<namespace>" when an ID namespace is set
    */
   generateGroupId() {
-    return `g${this.nextGroupId++}`;
+    const id = `g${this.nextGroupId++}`;
+    return this.idNamespace ? `${id}-${this.idNamespace}` : id;
   }
 
   /**

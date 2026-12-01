@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { GroupManager } from "@/js/logic/group-manager.js";
 import { Group } from "@/js/model/group.js";
 import { Point } from "@/js/geometry/point.js";
+import { state } from "@/js/game-engine.js";
 
 // Mock dependencies
 vi.mock("@/js/game-engine.js", () => ({
@@ -62,6 +63,77 @@ describe("GroupManager", () => {
 
   afterEach(() => {
     dispatchEventSpy.mockRestore();
+  });
+
+  describe("initialize", () => {
+    afterEach(() => {
+      state.pieces = [];
+    });
+
+    it("should keep group IDs that pieces already carry", () => {
+      const piece1 = createMockPiece(1, 0, 0);
+      const piece2 = createMockPiece(2, 1, 0);
+      const piece3 = createMockPiece(3, 5, 5);
+      piece1._setGroupId("g8");
+      piece2._setGroupId("g8");
+      piece3._setGroupId("g9-abc");
+      state.pieces = [piece1, piece2, piece3];
+
+      groupManager.initialize();
+      groupManager.initialize();
+
+      expect(groupManager.getGroup("g8").allPieces).toEqual([piece1, piece2]);
+      expect(groupManager.getGroup("g9-abc").allPieces).toEqual([piece3]);
+      expect(groupManager.getGroupCount()).toBe(2);
+    });
+
+    it("should give ungrouped pieces and fragments IDs above the kept ones", () => {
+      const piece1 = createMockPiece(1, 0, 0);
+      const piece2 = createMockPiece(2, 1, 0);
+      const fragment = createMockPiece(3, 5, 5);
+      const ungrouped = createMockPiece(4, 7, 7);
+      [piece1, piece2, fragment].forEach((p) => p._setGroupId("g8"));
+      state.pieces = [piece1, piece2, fragment, ungrouped];
+
+      groupManager.initialize();
+
+      expect(groupManager.getGroup("g8").allPieces).toEqual([piece1, piece2]);
+      expect(fragment.groupId).toBe("g9");
+      expect(ungrouped.groupId).toBe("g10");
+      expect(groupManager.getGroupCount()).toBe(3);
+    });
+
+    it("should not let a joining client create an ID the host already uses", () => {
+      // Host: fresh puzzle, initialized on generation and again on scatter
+      const host = new GroupManager();
+      host.setIdNamespace("host");
+      const hostPieces = [
+        createMockPiece(0, 0, 0),
+        createMockPiece(1, 1, 0),
+        createMockPiece(2, 2, 0),
+      ];
+      state.pieces = hostPieces;
+      host.initialize();
+      host.initialize();
+
+      // Joiner: pieces arrive carrying the host's group IDs
+      const joiner = new GroupManager();
+      joiner.setIdNamespace("joiner");
+      const joinerPieces = hostPieces.map((p) => {
+        const copy = createMockPiece(p.id, p.gridX, p.gridY);
+        copy._setGroupId(p.groupId);
+        return copy;
+      });
+      state.pieces = joinerPieces;
+      joiner.initialize();
+
+      expect(joinerPieces.map((p) => p.groupId)).toEqual(
+        hostPieces.map((p) => p.groupId),
+      );
+
+      const detached = joiner.createSinglePieceGroup(joinerPieces[2]);
+      expect(host.getGroup(detached.id)).toBeUndefined();
+    });
   });
 
   describe("createSinglePieceGroup", () => {

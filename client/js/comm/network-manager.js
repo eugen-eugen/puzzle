@@ -110,6 +110,7 @@ export async function startOnlineGame(config) {
 
   isOnline = true;
   localSessionId = room.sessionId;
+  useClientGroupIdNamespace();
 
   setupRoomListeners();
 
@@ -127,6 +128,7 @@ export async function joinOnlineGame(roomId) {
 
   isOnline = true;
   localSessionId = room.sessionId;
+  useClientGroupIdNamespace();
 
   const initState = await room.initState;
 
@@ -212,6 +214,15 @@ export function getRemotelyMovedPieces() {
 // ================================
 // Internal
 // ================================
+
+/**
+ * Group IDs are exchanged between players, but each player creates new groups
+ * (e.g. on detach) from a local counter. A random per-client suffix keeps an ID
+ * created here from matching a different group on another player's side.
+ */
+function useClientGroupIdNamespace() {
+  groupManager.setIdNamespace(Math.random().toString(36).slice(2, 10));
+}
 
 function setupRoomListeners() {
   // Receive incremental state updates from other players

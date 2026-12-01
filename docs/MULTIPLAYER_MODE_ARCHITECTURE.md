@@ -184,6 +184,11 @@ Client-side logic in `network-manager.js`:
 
 This keeps visual and logical grouping aligned across players.
 
+Group ID rules (a `groupId` must mean the same group on every client):
+
+- Joiners keep the group IDs received from the server; `GroupManager.initialize()` does not renumber IDs that pieces already carry.
+- Each client creates new groups (for example on detach) from a local counter, so on going online `network-manager.js` sets a random per-client ID namespace. Generated IDs then look like `g<number>-<namespace>` and cannot match a group created by another player.
+
 ## 8. HTTP API Surface
 
 Implemented in `server/src/worker.js`:
