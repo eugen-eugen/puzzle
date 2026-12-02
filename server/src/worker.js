@@ -9,6 +9,9 @@ import {
 
 const ROOM_LIST_KEY = "recent_rooms";
 const MAX_RECENT_ROOMS = 5;
+const CLIENT_ROOMS_PREFIX = "client_rooms.";
+const MAX_CLIENT_ROOMS = 10;
+const ROOM_TTL = 3600;
 
 function getCorsHeaders(request) {
   const origin = request.headers.get("Origin") || "*";
@@ -80,6 +83,47 @@ function withCorsHeaders(request, response) {
   });
 }
 
+/**
+ * Record that a client was in a room (created or joined it) in the per-client
+ * room list. The list is capped and TTL'd, so it naturally reflects "rooms
+ * this client was in that are still alive".
+ *
+ * Uses a read-modify-write on the per-client KV key. A rare concurrent
+ * create/join race can drop one entry; that is acceptable for this casual app.
+ */
+async function recordClientRoom(env, clientId, roomId, role) {
+  if (!env.ROOM_REGISTRY || !clientId) return;
+
+  const key = `${CLIENT_ROOMS_PREFIX}${clientId}`;
+  const list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
+
+  let existing = list.find((entry) => entry.roomId === roomId);
+  if (existing) {
+    list.splice(list.indexOf(existing), 1);
+  } else {
+    // Fill in metadata from the global registry for rooms this client only
+    // joined (created rooms are added to the global registry in initRoom).
+    const globalList =
+      (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || [];
+    const globalEntry = globalList.find((entry) => entry.roomId === roomId);
+    existing = {
+      roomId,
+      imageUrl: globalEntry?.imageUrl ?? null,
+      pieceCount: globalEntry?.pieceCount ?? null,
+      createdAt: globalEntry?.createdAt ?? Date.now(),
+    };
+  }
+
+  existing.role = existing.role || role;
+  existing.lastSeenAt = Date.now();
+  list.unshift(existing);
+  if (list.length > MAX_CLIENT_ROOMS) list.length = MAX_CLIENT_ROOMS;
+
+  await env.ROOM_REGISTRY.put(key, JSON.stringify(list), {
+    expirationTtl: ROOM_TTL,
+  });
+}
+
 async function initRoom(env, roomId, requestBody = {}) {
   const stub = env.PUZZLE_ROOM.getByName(roomId);
   await stub.fetch(
@@ -103,9 +147,12 @@ async function initRoom(env, roomId, requestBody = {}) {
     });
     if (list.length > MAX_RECENT_ROOMS) list.length = MAX_RECENT_ROOMS;
     await env.ROOM_REGISTRY.put(ROOM_LIST_KEY, JSON.stringify(list), {
-      expirationTtl: 3600,
+      expirationTtl: ROOM_TTL,
     });
   }
+
+  // Track per-client membership so the gallery can list this client's rooms.
+  await recordClientRoom(env, requestBody.clientId, roomId, "created");
 
   return roomId;
 }
@@ -117,6 +164,9 @@ async function getRoomResponse(env, roomId, request) {
   // Important: preserve DO WebSocket upgrade responses as-is.
   // Re-wrapping a 101 response drops the `webSocket` handle and breaks the handshake.
   if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+    // Record join membership. Fire-and-forget: must not delay the handshake.
+    const clientId = new URL(request.url).searchParams.get("clientId");
+    recordClientRoom(env, clientId, roomId, "joined").catch(() => {});
     return response;
   }
 
@@ -291,9 +341,21 @@ export default {
     }
 
     if (url.pathname === "/api/rooms" && request.method === "GET") {
-      const rooms = env.ROOM_REGISTRY
-        ? (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || []
-        : [];
+      const clientId = url.searchParams.get("clientId");
+      let rooms;
+      if (clientId && env.ROOM_REGISTRY) {
+        // Per-client list: only rooms this client has been in.
+        rooms =
+          (await env.ROOM_REGISTRY.get(
+            `${CLIENT_ROOMS_PREFIX}${clientId}`,
+            "json",
+          )) || [];
+      } else {
+        // Fallback: global list (legacy behavior for clients without an id).
+        rooms = env.ROOM_REGISTRY
+          ? (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || []
+          : [];
+      }
       return jsonResponse(request, { rooms, count: rooms.length });
     }
 

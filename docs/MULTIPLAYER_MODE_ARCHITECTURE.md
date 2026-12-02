@@ -30,6 +30,11 @@ Core idea:
   - Handles network lifecycle and protocol.
   - Opens WebSocket, sends/receives room messages, applies remote state updates.
   - Integrates with drag/connect/disconnect events.
+  - Sends the client's `clientId` on room create (POST body) and join (WebSocket query param), and passes it to `GET /api/rooms` so the gallery lists only this client's rooms.
+
+- `client/js/comm/client-identity.js`
+  - Generates a stable `clientId` exactly once and persists it in `localStorage`, scoped to the app origin (the games URL).
+  - Falls back to a session-only id when `localStorage` is unavailable.
 
 - `client/js/app.js`
   - Bootstraps URL parsing and startup flow.
@@ -52,7 +57,7 @@ Core idea:
 
 - `server/wrangler.toml`
   - Durable Object binding `PUZZLE_ROOM`.
-  - KV namespace `ROOM_REGISTRY` for recent room metadata.
+  - KV namespace `ROOM_REGISTRY` for recent room metadata and per-client room membership.
 
 ## 3. Runtime Modes
 
@@ -71,18 +76,20 @@ Multiplayer starts from URL params:
 ### 4.1 Room creation
 
 1. Host calls `startOnlineGame(config)`.
-2. Client sends `POST /api/rooms` with image/puzzle config.
+2. Client sends `POST /api/rooms` with image/puzzle config plus its `clientId`.
 3. Worker creates a room ID and initializes the Durable Object session.
 4. Worker optionally stores room metadata in KV (`ROOM_REGISTRY`) for recent rooms listing.
-5. Host receives room ID and opens room WebSocket.
+5. Worker records the room in the host's per-client room list (role `created`).
+6. Host receives room ID and opens room WebSocket (with `?clientId=`).
 
 ### 4.2 Room join
 
-1. Joiner opens WebSocket to `/api/rooms/<roomId>`.
-2. Durable Object accepts socket and returns `init_state`.
-3. Joiner loads the image from `init_state.config.imageUrl`.
-4. Joiner reconstructs full puzzle pieces from `init_state.pieces` when available.
-5. Joiner applies latest positions from `init_state.piecePositions`.
+1. Joiner opens WebSocket to `/api/rooms/<roomId>?clientId=<clientId>`.
+2. Worker records the room in the joiner's per-client room list (role `joined`), then forwards the upgrade to the Durable Object.
+3. Durable Object accepts socket and returns `init_state`.
+4. Joiner loads the image from `init_state.config.imageUrl`.
+5. Joiner reconstructs full puzzle pieces from `init_state.pieces` when available.
+6. Joiner applies latest positions from `init_state.piecePositions`.
 
 ### 4.3 Room expiration
 
@@ -105,6 +112,18 @@ Why both `pieces` and `fullState` exist:
 
 - `fullState` is needed so joiners can rebuild exact piece geometry.
 - `pieces` tracks latest incremental movement state over time.
+
+Room registry (KV `ROOM_REGISTRY`):
+
+- `recent_rooms`
+  - Global list of the most recent rooms (max 5, TTL 1h).
+  - Entry: `{ roomId, imageUrl, pieceCount, createdAt }`.
+- `client_rooms.<clientId>`
+  - Per-client list of rooms that client has been in (max 10, TTL 1h).
+  - Entry: `{ roomId, role, imageUrl, pieceCount, createdAt, lastSeenAt }`.
+  - `role` is `created` or `joined` (first recorded role wins).
+  - Maintained via read-modify-write on room create and WebSocket join; a rare concurrent race may drop one entry, which is acceptable for this casual app.
+  - The gallery's "online games" filter lists this per-client list, so each client only sees rooms it created or joined that are still alive.
 
 ## 6. Wire Protocol
 
@@ -197,10 +216,13 @@ Implemented in `server/src/worker.js`:
   - Health endpoint.
 
 - `GET /api/rooms`
-  - Recent rooms list from KV registry.
+  - Room list from KV registry.
+  - With `?clientId=<clientId>`: returns only the rooms that client has been in (created or joined), from its per-client list.
+  - Without `clientId`: returns the global recent-rooms list (legacy behavior).
 
 - `POST /api/rooms`
   - Create room + initialize session with provided config.
+  - Body may include `clientId`; the room is recorded in that client's per-client room list.
 
 - `GET /api/rooms/new`
   - Convenience room creation endpoint.
@@ -210,6 +232,7 @@ Implemented in `server/src/worker.js`:
 
 - `GET /api/rooms/<roomId>` with `Upgrade: websocket`
   - Real-time room channel.
+  - `?clientId=<clientId>` records the join in that client's per-client room list.
 
 ## 9. End-to-End Flow (Sequence)
 
@@ -220,18 +243,18 @@ sequenceDiagram
   participant R as Durable Object Room
   participant J as Joiner Client
 
-  H->>W: POST /api/rooms (config)
+  H->>W: POST /api/rooms (config + clientId)
   W->>R: /init/<roomId>
   R-->>W: room initialized
   W-->>H: { roomId }
 
-  H->>R: WebSocket connect
+  H->>R: WebSocket connect (?clientId)
   R-->>H: init_state
 
   H->>R: full_state (serialized pieces)
   H->>R: config
 
-  J->>R: WebSocket connect (/api/rooms/<roomId>)
+  J->>R: WebSocket connect (/api/rooms/<roomId>?clientId)
   R-->>J: init_state (config + fullState + piecePositions)
 
   H->>R: move

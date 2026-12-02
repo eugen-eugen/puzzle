@@ -51,7 +51,7 @@
   "online.close": "Schließen",
   "gallery.filterOnline": "Online-Spiele",
   "gallery.loadingRooms": "Lade Online-Räume…",
-  "gallery.noOnlineRooms": "Keine aktuellen Online-Spiele gefunden.",
+  "gallery.noOnlineRooms": "Keine Online-Spiele gefunden. Räume, die du erstellst oder beitretest, erscheinen hier.",
   "gallery.joinRoom": "Raum beitreten",
   "gallery.justNow": "Gerade eben"
 }

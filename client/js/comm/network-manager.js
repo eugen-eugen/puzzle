@@ -23,6 +23,7 @@ import {
   PIECES_DISCONNECTED,
 } from "../constants/custom-events.js";
 import { registerGlobalEvent } from "../utils/event-util.js";
+import { getClientId } from "./client-identity.js";
 
 // ================================
 // Configuration
@@ -75,12 +76,16 @@ export function getPlayerCount() {
 }
 
 /**
- * Fetch the list of recent online game rooms from the server.
+ * Fetch the list of online game rooms this client has been in (created or
+ * joined) from the server.
  * @returns {Promise<Array<{roomId: string, imageUrl: string|null, pieceCount: number|null, createdAt: number}>>}
  */
 export async function fetchRecentRooms() {
   try {
-    const response = await fetch(`${SERVER_URL}/api/rooms`);
+    const clientId = encodeURIComponent(getClientId());
+    const response = await fetch(
+      `${SERVER_URL}/api/rooms?clientId=${clientId}`,
+    );
     if (!response.ok) return [];
     const data = await response.json();
     return data.rooms || [];
@@ -435,7 +440,7 @@ async function createWorkerRoom(config) {
   const response = await fetch(`${SERVER_URL}/api/rooms`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(config),
+    body: JSON.stringify({ ...config, clientId: getClientId() }),
   });
   if (!response.ok) {
     throw new Error(`Failed to create room (${response.status})`);
@@ -450,7 +455,8 @@ async function joinWorkerRoom(roomId) {
 }
 
 async function connectWorkerRoom(roomId) {
-  const wsUrl = `${SERVER_URL.replace(/^https:/, "wss:").replace(/^http:/, "ws:")}/api/rooms/${roomId}`;
+  const clientId = encodeURIComponent(getClientId());
+  const wsUrl = `${SERVER_URL.replace(/^https:/, "wss:").replace(/^http:/, "ws:")}/api/rooms/${roomId}?clientId=${clientId}`;
   const socket = new WebSocket(wsUrl);
   socket.binaryType = "arraybuffer";
 
