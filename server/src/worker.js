@@ -92,11 +92,17 @@ function withCorsHeaders(request, response) {
  * create/join race can drop one entry; that is acceptable for this casual app.
  */
 async function recordClientRoom(env, clientId, roomId, role) {
+  console.log(
+    `[PuzzleRoom] Recording client ${clientId} in room ${roomId} with role ${role}`,
+  );
   if (!env.ROOM_REGISTRY || !clientId) return;
 
   const key = `${CLIENT_ROOMS_PREFIX}${clientId}`;
   const list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
-
+  console.log(
+    `[PuzzleRoom] Current list of rooms for client ${clientId}:`,
+    list,
+  );
   let existing = list.find((entry) => entry.roomId === roomId);
   if (existing) {
     console.log(
