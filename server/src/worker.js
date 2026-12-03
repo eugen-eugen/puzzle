@@ -340,6 +340,13 @@ export default {
       return jsonResponse(request, { ok: true, runtime: "worker" });
     }
 
+    if (url.pathname.startsWith("/api/rooms/") && request.method === "GET") {
+      const roomId = url.pathname.split("/").pop();
+      if (roomId) {
+        return getRoomResponse(env, roomId, request);
+      }
+    }
+
     if (url.pathname === "/api/rooms" && request.method === "GET") {
       const clientId = url.searchParams.get("clientId");
       let rooms;
@@ -368,11 +375,6 @@ export default {
     if (url.pathname === "/api/rooms/new" && request.method === "GET") {
       const roomId = await initRoom(env, createRoomId(), {});
       return jsonResponse(request, { roomId });
-    }
-
-    if (url.pathname.startsWith("/api/rooms/")) {
-      const roomId = url.pathname.split("/").pop();
-      return getRoomResponse(env, roomId, request);
     }
 
     return jsonResponse(request, { error: "Not found" }, { status: 404 });

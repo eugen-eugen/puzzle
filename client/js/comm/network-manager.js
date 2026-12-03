@@ -129,7 +129,7 @@ export async function startOnlineGame(config) {
  * @returns {Promise<Object>} The initial state { config, pieces }
  */
 export async function joinOnlineGame(roomId) {
-  room = await joinWorkerRoom(roomId);
+  room = await connectWorkerRoom(roomId);
 
   isOnline = true;
   localSessionId = room.sessionId;
@@ -447,10 +447,6 @@ async function createWorkerRoom(config) {
   }
 
   const { roomId } = await response.json();
-  return connectWorkerRoom(roomId);
-}
-
-async function joinWorkerRoom(roomId) {
   return connectWorkerRoom(roomId);
 }
 
