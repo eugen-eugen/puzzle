@@ -95,9 +95,11 @@ async function recordClientRoom(env, clientId, roomId, role) {
   console.log(
     `[PuzzleRoom] Recording client ${clientId} in room ${roomId} with role ${role}`,
   );
+  console.log("Current ROOM_REGISTRY:", env.ROOM_REGISTRY);
   if (!env.ROOM_REGISTRY || !clientId) return;
 
   const key = `${CLIENT_ROOMS_PREFIX}${clientId}`;
+  console.log(`[PuzzleRoom] Key for client ${clientId}: ${key}`);
   const list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
   console.log(
     `[PuzzleRoom] Current list of rooms for client ${clientId}:`,
