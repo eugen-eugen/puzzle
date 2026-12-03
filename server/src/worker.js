@@ -92,9 +92,7 @@ function withCorsHeaders(request, response) {
  * create/join race can drop one entry; that is acceptable for this casual app.
  */
 async function recordClientRoom(env, clientId, roomId, role) {
-  console.log(
-    `[PuzzleRoom] Recording client ${clientId} in room ${roomId} with role ${role}`,
-  );
+  console.log(`[PuzzleRoom] Recording client ${clientId} in room ${roomId} with role ${role}`);
   console.log("Current ROOM_REGISTRY:", env.ROOM_REGISTRY);
   console.log("Condition for early return:", !env.ROOM_REGISTRY || !clientId);
   if (!env.ROOM_REGISTRY || !clientId) return;
@@ -102,24 +100,23 @@ async function recordClientRoom(env, clientId, roomId, role) {
     `[PuzzleRoom] Proceeding to record client ${clientId} in room ${roomId}, key=${CLIENT_ROOMS_PREFIX + clientId}`,
   );
   var key = CLIENT_ROOMS_PREFIX + clientId;
+
   console.log(`[PuzzleRoom] Key for client ${clientId}: ${key}`);
-  var list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
-  console.log(
-    `[PuzzleRoom] Current list of rooms for client ${clientId}:`,
-    list,
-  );
+  var list = [];
+  try {
+    list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
+  } catch (e) {
+    console.error(`[PuzzleRoom] Error fetching client rooms for ${clientId}:`, e);
+  }
+  console.log(`[PuzzleRoom] Current list of rooms for client ${clientId}:`, list);
   let existing = list.find((entry) => entry.roomId === roomId);
   if (existing) {
-    console.log(
-      `[PuzzleRoom] Client ${clientId} already has an entry for room ${roomId}`,
-    );
+    console.log(`[PuzzleRoom] Client ${clientId} already has an entry for room ${roomId}`);
     list.splice(list.indexOf(existing), 1);
   } else {
     // Fill in metadata from the global registry for rooms this client only
     // joined (created rooms are added to the global registry in initRoom).
-    console.log(
-      `[PuzzleRoom] Client ${clientId} is adding a new entry for room ${roomId} to recent rooms`,
-    );
+    console.log(`[PuzzleRoom] Client ${clientId} is adding a new entry for room ${roomId} to recent rooms`);
     var globalList = (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || [];
     var globalEntry = globalList.find((entry) => entry.roomId === roomId);
     existing = {
@@ -239,9 +236,7 @@ export class PuzzleRoom extends DurableObject {
   }
 
   getConnectedSockets() {
-    return this.ctx
-      .getWebSockets()
-      .filter((socket) => socket.readyState === WebSocket.OPEN);
+    return this.ctx.getWebSockets().filter((socket) => socket.readyState === WebSocket.OPEN);
   }
 
   async persistState() {
@@ -271,15 +266,9 @@ export class PuzzleRoom extends DurableObject {
     // getConnectedSockets() would undercount the joiner and existing players
     // would keep the stale count. We therefore count the other connected
     // sockets and add one for the socket we just accepted.
-    const otherSockets = this.getConnectedSockets().filter(
-      (socket) => socket !== server,
-    );
+    const otherSockets = this.getConnectedSockets().filter((socket) => socket !== server);
     const playerCount = otherSockets.length + 1;
-    send(
-      server,
-      "init_state",
-      createInitState(this.session, roomId, playerCount),
-    );
+    send(server, "init_state", createInitState(this.session, roomId, playerCount));
     broadcast(otherSockets, "player_count", { count: playerCount });
 
     return new Response(null, {
@@ -327,18 +316,12 @@ export class PuzzleRoom extends DurableObject {
     if (type === "config") {
       applyConfig(this.session, data);
       await this.persistState();
-      broadcast(
-        this.getConnectedSockets(),
-        "config_update",
-        this.session.config,
-      );
+      broadcast(this.getConnectedSockets(), "config_update", this.session.config);
     }
   }
 
   async webSocketClose(ws, code, reason) {
-    const remainingSockets = this.getConnectedSockets().filter(
-      (socket) => socket !== ws,
-    );
+    const remainingSockets = this.getConnectedSockets().filter((socket) => socket !== ws);
     broadcast(remainingSockets, "player_count", {
       count: remainingSockets.length,
     });
@@ -370,16 +353,10 @@ export default {
       let rooms;
       if (clientId && env.ROOM_REGISTRY) {
         // Per-client list: only rooms this client has been in.
-        rooms =
-          (await env.ROOM_REGISTRY.get(
-            `${CLIENT_ROOMS_PREFIX}${clientId}`,
-            "json",
-          )) || [];
+        rooms = (await env.ROOM_REGISTRY.get(`${CLIENT_ROOMS_PREFIX}${clientId}`, "json")) || [];
       } else {
         // Fallback: global list (legacy behavior for clients without an id).
-        rooms = env.ROOM_REGISTRY
-          ? (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || []
-          : [];
+        rooms = env.ROOM_REGISTRY ? (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || [] : [];
       }
       return jsonResponse(request, { rooms, count: rooms.length });
     }
