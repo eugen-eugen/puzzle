@@ -99,7 +99,7 @@ async function recordClientRoom(env, clientId, roomId, role) {
   console.log("Condition for early return:", !env.ROOM_REGISTRY || !clientId);
   if (!env.ROOM_REGISTRY || !clientId) return;
   console.log(
-    `[PuzzleRoom] Proceeding to record client ${clientId} in room ${roomId}`,
+    `[PuzzleRoom] Proceeding to record client ${clientId} in room ${roomId}, key=${CLIENT_ROOMS_PREFIX + clientId}`,
   );
   const key = CLIENT_ROOMS_PREFIX + clientId;
   console.log(`[PuzzleRoom] Key for client ${clientId}: ${key}`);
