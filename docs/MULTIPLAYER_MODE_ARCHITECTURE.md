@@ -85,7 +85,7 @@ Multiplayer starts from URL params:
 ### 4.2 Room join
 
 1. Joiner opens WebSocket to `/api/rooms/<roomId>?clientId=<clientId>`.
-2. Worker records the room in the joiner's per-client room list (role `joined`), then forwards the upgrade to the Durable Object.
+2. Worker forwards the upgrade to the Durable Object, then records the room in the joiner's per-client room list (role `joined`) using `ctx.waitUntil()`. This keeps the KV update alive after the response without delaying the handshake; failures are logged.
 3. Durable Object accepts socket and returns `init_state`.
 4. Joiner loads the image from `init_state.config.imageUrl`.
 5. Joiner reconstructs full puzzle pieces from `init_state.pieces` when available.

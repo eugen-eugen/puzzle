@@ -92,33 +92,20 @@ function withCorsHeaders(request, response) {
  * create/join race can drop one entry; that is acceptable for this casual app.
  */
 async function recordClientRoom(env, clientId, roomId, role) {
-  console.log(`[PuzzleRoom] Recording client ${clientId} in room ${roomId} with role ${role}`);
-  console.log("Current ROOM_REGISTRY:", env.ROOM_REGISTRY);
-  console.log("Condition for early return:", !env.ROOM_REGISTRY || !clientId);
   if (!env.ROOM_REGISTRY || !clientId) return;
-  console.log(
-    `[PuzzleRoom] Proceeding to record client ${clientId} in room ${roomId}, key=${CLIENT_ROOMS_PREFIX + clientId}`,
-  );
-  var key = CLIENT_ROOMS_PREFIX + clientId;
 
-  console.log(`[PuzzleRoom] Key for client ${clientId}: ${key}`);
-  var list = [];
-  try {
-    list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
-  } catch (e) {
-    console.error(`[PuzzleRoom] Error fetching client rooms for ${clientId}:`, e);
-  }
-  console.log(`[PuzzleRoom] Current list of rooms for client ${clientId}:`, list);
+  const key = CLIENT_ROOMS_PREFIX + clientId;
+
+  const list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
+
   let existing = list.find((entry) => entry.roomId === roomId);
   if (existing) {
-    console.log(`[PuzzleRoom] Client ${clientId} already has an entry for room ${roomId}`);
     list.splice(list.indexOf(existing), 1);
   } else {
     // Fill in metadata from the global registry for rooms this client only
     // joined (created rooms are added to the global registry in initRoom).
-    console.log(`[PuzzleRoom] Client ${clientId} is adding a new entry for room ${roomId} to recent rooms`);
-    var globalList = (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || [];
-    var globalEntry = globalList.find((entry) => entry.roomId === roomId);
+    const globalList = (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || [];
+    const globalEntry = globalList.find((entry) => entry.roomId === roomId);
     existing = {
       roomId,
       imageUrl: globalEntry?.imageUrl ?? null,
@@ -171,17 +158,21 @@ async function initRoom(env, roomId, requestBody = {}) {
   return roomId;
 }
 
-async function getRoomResponse(env, roomId, request) {
+async function getRoomResponse(env, roomId, request, ctx) {
   const stub = env.PUZZLE_ROOM.getByName(roomId);
   const response = await stub.fetch(request);
 
   // Important: preserve DO WebSocket upgrade responses as-is.
   // Re-wrapping a 101 response drops the `webSocket` handle and breaks the handshake.
   if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
-    // Record join membership. Fire-and-forget: must not delay the handshake.
+    // Keep the membership update alive without delaying the handshake.
     const clientId = new URL(request.url).searchParams.get("clientId");
     console.log(`[PuzzleRoom] Client ${clientId} joining room ${roomId}`);
-    recordClientRoom(env, clientId, roomId, "joined").catch(() => {});
+    ctx.waitUntil(
+      recordClientRoom(env, clientId, roomId, "joined").catch((error) => {
+        console.error("[PuzzleRoom] Failed to record room membership:", error);
+      }),
+    );
     return response;
   }
 
@@ -330,7 +321,7 @@ export class PuzzleRoom extends DurableObject {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") {
@@ -344,7 +335,7 @@ export default {
     if (url.pathname.startsWith("/api/rooms/") && request.method === "GET") {
       const roomId = url.pathname.split("/").pop();
       if (roomId) {
-        return getRoomResponse(env, roomId, request);
+        return getRoomResponse(env, roomId, request, ctx);
       }
     }
 
