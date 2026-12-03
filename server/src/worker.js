@@ -103,7 +103,7 @@ async function recordClientRoom(env, clientId, roomId, role) {
   );
   var key = CLIENT_ROOMS_PREFIX + clientId;
   console.log(`[PuzzleRoom] Key for client ${clientId}: ${key}`);
-  const list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
+  var list = (await env.ROOM_REGISTRY.get(key, "json")) || [];
   console.log(
     `[PuzzleRoom] Current list of rooms for client ${clientId}:`,
     list,
@@ -120,9 +120,8 @@ async function recordClientRoom(env, clientId, roomId, role) {
     console.log(
       `[PuzzleRoom] Client ${clientId} is adding a new entry for room ${roomId} to recent rooms`,
     );
-    const globalList =
-      (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || [];
-    const globalEntry = globalList.find((entry) => entry.roomId === roomId);
+    var globalList = (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || [];
+    var globalEntry = globalList.find((entry) => entry.roomId === roomId);
     existing = {
       roomId,
       imageUrl: globalEntry?.imageUrl ?? null,
