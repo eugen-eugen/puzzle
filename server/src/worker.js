@@ -99,10 +99,16 @@ async function recordClientRoom(env, clientId, roomId, role) {
 
   let existing = list.find((entry) => entry.roomId === roomId);
   if (existing) {
+    console.log(
+      `[PuzzleRoom] Client ${clientId} already has an entry for room ${roomId}`,
+    );
     list.splice(list.indexOf(existing), 1);
   } else {
     // Fill in metadata from the global registry for rooms this client only
     // joined (created rooms are added to the global registry in initRoom).
+    console.log(
+      `[PuzzleRoom] Client ${clientId} is adding a new entry for room ${roomId} to recent rooms`,
+    );
     const globalList =
       (await env.ROOM_REGISTRY.get(ROOM_LIST_KEY, "json")) || [];
     const globalEntry = globalList.find((entry) => entry.roomId === roomId);
@@ -122,6 +128,7 @@ async function recordClientRoom(env, clientId, roomId, role) {
   await env.ROOM_REGISTRY.put(key, JSON.stringify(list), {
     expirationTtl: ROOM_TTL,
   });
+  console.log(`[PuzzleRoom] Recorded client ${clientId} in room ${roomId}`);
 }
 
 async function initRoom(env, roomId, requestBody = {}) {
