@@ -13,3 +13,10 @@ new_sqlite_classes = ["PuzzleRoom"]
 [[kv_namespaces]]
 binding = "ROOM_REGISTRY"
 id = "cb866ede870f40afbbc229a2405c09d6"
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+
+[observability.traces]
+enabled = false

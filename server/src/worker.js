@@ -166,6 +166,7 @@ async function getRoomResponse(env, roomId, request) {
   if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
     // Record join membership. Fire-and-forget: must not delay the handshake.
     const clientId = new URL(request.url).searchParams.get("clientId");
+    console.log(`[PuzzleRoom] Client ${clientId} joining room ${roomId}`);
     recordClientRoom(env, clientId, roomId, "joined").catch(() => {});
     return response;
   }
