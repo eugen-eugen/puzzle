@@ -19,6 +19,7 @@ import { requestAutoSave } from "../persistence/persistence.js";
 import { groupManager } from "../logic/group-manager.js";
 import * as hlHandler from "../interaction/hl-interaction-handler.js";
 import { gameTableController } from "../logic/game-table-controller.js";
+import { isPieceOrGroupLocked } from "../comm/drag-locks.js";
 import {
   PIECE_SELECT,
   PIECE_DESELECT,
@@ -26,6 +27,7 @@ import {
   PIECE_LONG_PRESS_START,
   PIECE_LONG_PRESS_END,
   PIECE_ROTATE,
+  DRAG_START,
   DRAG_MOVE,
   DRAG_END,
   DRAG_HIGH_CURVATURE,
@@ -187,6 +189,9 @@ export class UIInteractionManager {
   _onDragStart(event) {
     const { element, pieceId } = this.getNearestPieceId(event);
 
+    this.blockedDrag = isPieceOrGroupLocked(pieceId);
+    if (this.blockedDrag) return;
+
     hlHandler.onPieceSelected(pieceId);
 
     if (event.interaction.pointerType === "touch") {
@@ -211,6 +216,10 @@ export class UIInteractionManager {
     }
 
     document.dispatchEvent(
+      new CustomEvent(DRAG_START, { detail: { pieceId } })
+    );
+
+    document.dispatchEvent(
       new CustomEvent(PIECE_LONG_PRESS_END, {
         detail: { pieceId },
       })
@@ -223,6 +232,7 @@ export class UIInteractionManager {
 
   _onDragMove(event) {
     const { element, pieceId } = this.getNearestPieceId(event);
+    if (this.blockedDrag || isPieceOrGroupLocked(pieceId)) return;
     const piece = state.pieces.find((p) => p.id === pieceId);
 
     if (!piece) return;
@@ -285,6 +295,13 @@ export class UIInteractionManager {
 
   _onDragEnd(event) {
     const { element, pieceId } = this.getNearestPieceId(event);
+    if (this.blockedDrag) {
+      this.blockedDrag = false;
+      this._clearLongPressTimer();
+      this.longPressStartTime = null;
+      this.longPressPieceId = null;
+      return;
+    }
 
     if (event.interaction.pointerType === "touch") {
       this.activeTouchIds.delete(event.interaction.id);
@@ -307,13 +324,14 @@ export class UIInteractionManager {
     const piece = state.pieces.find((p) => p.id === pieceId);
     document.dispatchEvent(
       new CustomEvent(DRAG_END, {
-        detail: { pieceId, wentOutside, piece },
+        detail: { pieceId, wentOutside, piece, blocked: isPieceOrGroupLocked(pieceId) },
       })
     );
   }
 
   _onPointerDown(event) {
     const { pieceId } = this.getNearestPieceId(event);
+    if (isPieceOrGroupLocked(pieceId)) return;
 
     this.longPressStartTime = performance.now();
     this.longPressPieceId = pieceId;
@@ -345,12 +363,14 @@ export class UIInteractionManager {
 
   _onTap(event) {
     const { pieceId } = this.getNearestPieceId(event);
+    if (isPieceOrGroupLocked(pieceId)) return;
 
     hlHandler.onPieceSelected(pieceId);
   }
 
   _onDoubleTap(event) {
     const { pieceId } = this.getNearestPieceId(event);
+    if (isPieceOrGroupLocked(pieceId)) return;
 
     document.dispatchEvent(
       new CustomEvent(PIECE_LONG_PRESS_END, {

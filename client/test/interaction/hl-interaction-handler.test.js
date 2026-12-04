@@ -40,12 +40,14 @@ import { groupManager } from "@/js/logic/group-manager.js";
 import { gameTableController } from "@/js/logic/game-table-controller.js";
 import { state } from "@/js/game-engine.js";
 import { Point } from "@/js/geometry/point.js";
+import { clearDragLocks, receiveDragLock } from "@/js/comm/drag-locks.js";
 
 describe("hl-interaction-handler", () => {
   let visualListeners;
   let mockPieces;
 
   beforeEach(() => {
+    clearDragLocks();
     // Reset all mocks
     vi.clearAllMocks();
 
@@ -72,6 +74,21 @@ describe("hl-interaction-handler", () => {
 
     // Clear any previously selected piece
     hlHandler.onPieceDeselected();
+  });
+
+  it("prevents selection, rotation and detachment of a remotely locked group", () => {
+    groupManager.getGroup.mockReturnValue({ allPieces: mockPieces.slice(1) });
+    hlHandler.onPieceSelected(2);
+    receiveDragLock({ lockId: "remote", pieceIds: [3] });
+    hlHandler.onPieceSelected(3);
+    hlHandler.onPieceRotated(2, 90);
+    hlHandler.onPieceDetached(2);
+    expect(hlHandler.fixSelectedPieceOrientation()).toBe(false);
+    expect(hlHandler.getSelectedPiece()).toBe(mockPieces[1]);
+    expect(gameTableController.rotatePieceOrGroup).not.toHaveBeenCalled();
+    expect(groupManager.detachPiece).not.toHaveBeenCalled();
+    clearDragLocks();
+    groupManager.getGroup.mockReset();
   });
 
   describe("initialize", () => {

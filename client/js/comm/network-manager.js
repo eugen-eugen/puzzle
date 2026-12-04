@@ -16,6 +16,8 @@ import { getPieceElement } from "../logic/piece-renderer.js";
 import { Point } from "../geometry/point.js";
 import { applyPieceTransform } from "../ui/display.js";
 import {
+  DRAG_START,
+  DRAG_MOVE,
   DRAG_END,
   PIECE_NORTH,
   PIECE_ROTATE,
@@ -24,6 +26,12 @@ import {
 } from "../constants/custom-events.js";
 import { registerGlobalEvent } from "../utils/event-util.js";
 import { getClientId } from "./client-identity.js";
+import {
+  clearDragLocks,
+  isPieceOrGroupLocked,
+  receiveDragLock,
+  releaseDragLock,
+} from "./drag-locks.js";
 
 // ================================
 // Configuration
@@ -40,6 +48,9 @@ let localSessionId = null;
 
 const REMOTE_MOVE_EPSILON = 0.01;
 const REMOTE_MOVE_ANIMATION_MS = 260;
+const DRAG_LOCK_RENEW_MS = 2000;
+const DRAG_LOCK_TIMEOUT_MS = 5000;
+let activeDragLock = null;
 
 /** Set of piece IDs currently being dragged locally (immune to remote updates) */
 const locallyDraggedPieces = new Set();
@@ -135,9 +146,9 @@ export async function joinOnlineGame(roomId) {
   localSessionId = room.sessionId;
   useClientGroupIdNamespace();
 
-  const initState = await room.initState;
-
   setupRoomListeners();
+
+  const initState = await room.initState;
 
   console.log(
     `[NetworkManager] Joined game: ${room.id} (${initState.playerCount} players)`,
@@ -189,6 +200,9 @@ export function disconnect() {
   isOnline = false;
   localSessionId = null;
   remotelyMovedPieces.clear();
+  locallyDraggedPieces.clear();
+  activeDragLock = null;
+  clearDragLocks();
 }
 
 /**
@@ -230,6 +244,16 @@ function useClientGroupIdNamespace() {
 }
 
 function setupRoomListeners() {
+  const currentRoom = room;
+  room.onMessage("drag_lock", receiveDragLock);
+  room.onMessage("drag_unlock", (data) => {
+    if (typeof data?.lockId !== "string") {
+      console.warn("[NetworkManager] Invalid drag unlock:", data);
+      return;
+    }
+    releaseDragLock(data.lockId);
+  });
+
   // Receive incremental state updates from other players
   room.onMessage("state_update", (data) => {
     if (!data.pieces) return;
@@ -381,7 +405,16 @@ function setupRoomListeners() {
 
   // Receive player count updates
   room.onMessage("player_count", (data) => {
+    const previousCount = room.playerCount;
     room.playerCount = data.count ?? room.playerCount ?? 1;
+    if (room.playerCount > previousCount && activeDragLock &&
+        Date.now() - activeDragLock.sentAt < DRAG_LOCK_TIMEOUT_MS) {
+      room.send("drag_lock", {
+        lockId: activeDragLock.lockId,
+        pieceIds: activeDragLock.pieceIds,
+        remainingMs: DRAG_LOCK_TIMEOUT_MS - (Date.now() - activeDragLock.sentAt),
+      });
+    }
     document.dispatchEvent(
       new CustomEvent("online:player_count", { detail: data }),
     );
@@ -389,8 +422,12 @@ function setupRoomListeners() {
 
   // Handle disconnection
   room.onLeave((code) => {
+    if (room !== currentRoom) return;
     console.log(`[NetworkManager] Disconnected (code: ${code})`);
     isOnline = false;
+    locallyDraggedPieces.clear();
+    activeDragLock = null;
+    clearDragLocks();
     document.dispatchEvent(new CustomEvent("online:disconnected"));
   });
 }
@@ -501,10 +538,6 @@ async function connectWorkerRoom(roomId) {
       if (message.type === "init_state") {
         roomLike.playerCount = message.payload?.playerCount ?? 1;
         resolveInitState?.(message.payload);
-      }
-
-      if (message.type === "player_count") {
-        roomLike.playerCount = message.payload?.count ?? roomLike.playerCount;
       }
 
       const callbacks = listeners.get(message.type);
@@ -657,6 +690,7 @@ function collectPieceOrGroupState(pieceId) {
 
 function sendRotationUpdate(pieceId) {
   if (!isOnline || !room || pieceId == null) return;
+  if (isPieceOrGroupLocked(pieceId)) return;
 
   const piecesToSend = collectPieceOrGroupState(pieceId);
   if (piecesToSend.length === 0) return;
@@ -668,34 +702,50 @@ function sendRotationUpdate(pieceId) {
 // Auto-send moves on drag end
 // ================================
 
+function updateDragLock(pieceId, force = false) {
+  if (!activeDragLock || !isOnline || !room) return;
+  const piece = state.pieces.find((p) => p.id === pieceId);
+  if (!piece) return;
+  const group = piece.groupId ? groupManager.getGroup(piece.groupId) : null;
+  const pieceIds = (group ? group.allPieces : [piece]).map((p) => p.id);
+  const changed = pieceIds.length !== activeDragLock.pieceIds.length ||
+    pieceIds.some((id) => !activeDragLock.pieceIds.includes(id));
+  if (!force && !changed && Date.now() - activeDragLock.sentAt < DRAG_LOCK_RENEW_MS) return;
+
+  if (changed && activeDragLock.pieceIds.length) {
+    room.send("drag_unlock", { lockId: activeDragLock.lockId });
+    for (const id of activeDragLock.pieceIds) unmarkPieceDragging(id);
+    activeDragLock.lockId = crypto.randomUUID();
+  }
+  activeDragLock.pieceIds = pieceIds;
+  activeDragLock.sentAt = Date.now();
+  for (const id of pieceIds) markPieceDragging(id);
+  room.send("drag_lock", { lockId: activeDragLock.lockId, pieceIds });
+}
+
+registerGlobalEvent(DRAG_START, (event) => {
+  if (!isOnline || !room) return;
+  activeDragLock = { lockId: crypto.randomUUID(), pieceIds: [], sentAt: 0 };
+  updateDragLock(event.detail.pieceId, true);
+});
+
+registerGlobalEvent(DRAG_MOVE, (event) => {
+  if (activeDragLock) updateDragLock(event.detail.piece.id);
+});
+
 registerGlobalEvent(DRAG_END, (event) => {
   if (!isOnline || !room) return;
 
-  const { pieceId } = event.detail;
-  if (pieceId == null) return;
-
-  const piece = state.pieces.find((p) => p.id === pieceId);
-  if (!piece) return;
-
-  // Collect the piece and all pieces in its group
-  const piecesToSend = [];
-  const group = piece.groupId ? groupManager.getGroup(piece.groupId) : null;
-  const groupPieces = group ? group.allPieces : [piece];
-
-  for (const p of groupPieces) {
-    const pos = gameTableController.getPiecePosition(p.id);
-    piecesToSend.push({
-      id: p.id,
-      x: pos.x,
-      y: pos.y,
-      rotation: p.rotation,
-      groupId: p.groupId,
-      zIndex: p.zIndex,
-    });
-    unmarkPieceDragging(p.id);
+  const { pieceId, blocked } = event.detail;
+  if (!blocked && pieceId != null) {
+    const piecesToSend = collectPieceOrGroupState(pieceId);
+    if (piecesToSend.length) sendMove(piecesToSend);
   }
-
-  sendMove(piecesToSend);
+  if (activeDragLock) {
+    room.send("drag_unlock", { lockId: activeDragLock.lockId });
+    for (const id of activeDragLock.pieceIds) unmarkPieceDragging(id);
+    activeDragLock = null;
+  }
 });
 
 // Rotation must sync immediately; otherwise remotes only see it on a later move event.
@@ -743,6 +793,7 @@ registerGlobalEvent(PIECES_DISCONNECTED, (event) => {
 
   const { pieceId, fromGroupId, newGroupId, fragmentGroupIds } = event.detail;
   if (pieceId == null) return;
+  if (activeDragLock) updateDragLock(pieceId, true);
 
   const affectedGroupIds = new Set(
     [fromGroupId, newGroupId, ...(fragmentGroupIds || [])].filter(Boolean),

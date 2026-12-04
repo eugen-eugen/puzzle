@@ -23,6 +23,7 @@ import { DRAG_MOVE, DRAG_END } from "../constants/custom-events.js";
 import { registerGlobalEvent } from "../utils/event-util.js";
 import { isEmptyOrNullish } from "../utils/array-util.js";
 import { state } from "../game-engine.js";
+import { isPieceOrGroupLocked } from "../comm/drag-locks.js";
 import {
   NORTH,
   EAST,
@@ -219,6 +220,7 @@ function findCandidate(movingPiece) {
   let best = null;
   neighborIds.forEach((id) => {
     if (id === movingPiece.id) return;
+    if (isPieceOrGroupLocked(id)) return;
     const candidate = state.pieces.find((p) => p.id === id);
 
     // Skip pieces that are already in the same group as the moving piece
@@ -351,6 +353,10 @@ registerGlobalEvent(DRAG_MOVE, (event) => {
 registerGlobalEvent(DRAG_END, (event) => {
   const movingPiece = event.detail.piece;
   if (!movingPiece) return;
+  if (event.detail.blocked || isPieceOrGroupLocked(movingPiece.id)) {
+    clearHighlight();
+    return;
+  }
 
   // Get all border pieces from the moving group
   const group = groupManager.getGroup(movingPiece.groupId);

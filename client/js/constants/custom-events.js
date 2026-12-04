@@ -75,6 +75,14 @@ export const PIECE_LONG_PRESS_END = "piece:long-press-end";
 export const PIECE_NORTH = "piece:north";
 
 /**
+ * Dispatched when a piece drag begins.
+ * @type {string}
+ * @event drag:start
+ * @property {number} detail.pieceId - ID of the piece being dragged
+ */
+export const DRAG_START = "drag:start";
+
+/**
  * Dispatched during piece dragging (pointer movement).
  * @type {string}
  * @event drag:move

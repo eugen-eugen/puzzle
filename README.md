@@ -137,6 +137,37 @@ Then open: http://localhost:3000 (or the port shown in terminal).
 7. Move a piece outside the visible bounds → all pieces auto‑fit & re-center
 8. Reload page → choose Resume to continue (unless deep link mode was used)
 
+### Random-move bot
+
+The optional Playwright bot opens a visible Chromium browser and drags random
+individual pieces every 3 seconds within their occupied bounding rectangle.
+If pieces move outside it, the bot expands the remembered area and continues.
+It avoids positions that would snap pieces together and does not move connected
+groups. Other players can still move pieces outside that rectangle. The bot
+uses the game's normal drag handling and its own browser profile at
+`~/.puzzle-bot`; no client changes or deployment are needed.
+
+From the repository root:
+
+```bash
+python3 -m venv bot/.venv
+bot/.venv/bin/pip install -r bot/requirements.txt
+bot/.venv/bin/playwright install chromium
+bot/.venv/bin/python bot/random_bot.py https://eugen-eugen.github.io/puzzle/
+```
+
+Pass a second argument to set the interval in seconds, for example:
+
+```bash
+bot/.venv/bin/python bot/random_bot.py 'https://eugen-eugen.github.io/puzzle/?online=ROOM_ID' 0.5
+```
+
+Open or join a puzzle in the bot's browser, then press Enter in its terminal.
+Press Ctrl+C to stop. Use `--auto-start` to begin as soon as a puzzle is ready.
+Use a different `--profile` directory for each bot running at the same time.
+To run against a local app instead, start it with `cd client && npm run dev`
+and pass its URL to the bot.
+
 ### Deep Link Start
 Launch directly into a puzzle without manual upload:
 ```

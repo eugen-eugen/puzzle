@@ -283,6 +283,17 @@ export class PuzzleRoom extends DurableObject {
     const data = envelope.data || {};
     const attachment = ws.deserializeAttachment() || {};
 
+    if (type === "drag_lock" || type === "drag_unlock") {
+      if (typeof data.lockId !== "string" ||
+          (type === "drag_lock" &&
+            (!Array.isArray(data.pieceIds) || !data.pieceIds.every(Number.isSafeInteger)))) {
+        console.warn("[PuzzleRoom] Invalid drag lock message:", type);
+        return;
+      }
+      broadcast(this.getConnectedSockets(), type, data, ws);
+      return;
+    }
+
     if (type === "move") {
       applyMove(this.session, data.pieces);
       await this.persistState();

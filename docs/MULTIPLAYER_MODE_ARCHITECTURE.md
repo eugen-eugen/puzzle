@@ -143,6 +143,10 @@ Message types:
 - `state_update` (server -> other clients)
   - Broadcast of incoming `move` data.
 
+- `drag_lock` / `drag_unlock` (client -> server -> other clients)
+  - Transient lock token and piece IDs for the moving piece or group. These
+    messages are broadcast only and are never stored in the room snapshot.
+
 - `full_state` (client -> server)
   - Host sends complete serialized puzzle state after puzzle generation/scatter.
 
@@ -178,6 +182,14 @@ Client emits movement updates on game events:
 - `PIECES_DISCONNECTED`: send detached piece state.
 
 ### 7.3 Conflict handling
+
+Dragging broadcasts a lock for every piece in the moving group. Other clients
+ignore interaction with the locked piece or group, including rotation and
+connections. A release removes the lock; otherwise each client expires it
+after five seconds. Further movement renews the lock, and group membership
+changes replace it. A newly joining player receives the remaining lifetime of
+active locks from existing players. These advisory locks do not provide
+server-side arbitration of simultaneous drags.
 
 To avoid local drag jitter caused by remote updates, client keeps:
 

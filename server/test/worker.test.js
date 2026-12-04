@@ -6,14 +6,14 @@ const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "cloudflare:workers") {
       return {
-        url: "data:text/javascript,export class DurableObject {}",
+        url: "data:text/javascript,export class DurableObject { constructor(ctx) { this.ctx = ctx; } }",
         shortCircuit: true,
       };
     }
     return nextResolve(specifier, context);
   },
 });
-const { default: worker } = await import("../src/worker.js");
+const { default: worker, PuzzleRoom } = await import("../src/worker.js");
 hooks.deregister();
 
 beforeEach(() => {
@@ -115,6 +115,7 @@ test("POST room creation still awaits the membership write", async () => {
     method: "POST",
     body: JSON.stringify({ clientId: "client1" }),
   });
+
   let completed = false;
   const response = worker.fetch(request, env, { waitUntil }).then((result) => {
     completed = true;
@@ -126,4 +127,31 @@ test("POST room creation still awaits the membership write", async () => {
   assert.equal(waitUntil.mock.callCount(), 0);
   write.resolve();
   assert.equal((await response).status, 200);
+});
+
+test("drag locks are broadcast to other players without persisting session state", async () => {
+  const sender = { readyState: WebSocket.OPEN, deserializeAttachment: () => ({ clientId: "sender" }), send: mock.fn() };
+  const receiver = { readyState: WebSocket.OPEN, send: mock.fn() };
+  const put = mock.fn();
+  const ctx = {
+    blockConcurrencyWhile: () => {},
+    getWebSockets: () => [sender, receiver],
+    storage: { put },
+  };
+  const room = new PuzzleRoom(ctx, {});
+
+  for (const [type, data] of [
+    ["drag_lock", { lockId: "token", pieceIds: [1, 2] }],
+    ["drag_unlock", { lockId: "token" }],
+  ]) {
+    await room.webSocketMessage(sender, JSON.stringify({ type, data }));
+    assert.deepEqual(JSON.parse(receiver.send.mock.calls.at(-1).arguments[0]), { type, payload: data });
+  }
+  assert.equal(sender.send.mock.callCount(), 0);
+  assert.equal(put.mock.callCount(), 0);
+
+  await room.webSocketMessage(sender, JSON.stringify({
+    type: "drag_lock", data: { lockId: "bad", pieceIds: [1, "2"] },
+  }));
+  assert.equal(receiver.send.mock.callCount(), 2);
 });

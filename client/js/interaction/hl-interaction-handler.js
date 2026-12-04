@@ -14,6 +14,7 @@ import { fitAllPiecesInView } from "../ui/display.js";
 import { groupManager } from "../logic/group-manager.js";
 import { gameTableController } from "../logic/game-table-controller.js";
 import { state } from "../game-engine.js";
+import { isPieceOrGroupLocked } from "../comm/drag-locks.js";
 // Import drag monitor for gesture-based piece detachment functionality
 // This module registers event listeners globally and must be loaded
 import { dragMonitor as gestureDetectionSystem } from "./drag.js";
@@ -59,6 +60,7 @@ export function onPieceSelected(pieceId) {
   // Convert to numeric ID for consistency
   const numericId =
     typeof pieceId === "string" ? parseInt(pieceId, 10) : pieceId;
+  if (isPieceOrGroupLocked(numericId)) return;
 
   // Handle invalid/NaN IDs
   if (isNaN(numericId) || numericId == null) {
@@ -163,6 +165,7 @@ export function onPieceDragEnded(pieceId, wentOutside) {
  * @param {number} rotationDegrees - The rotation amount in degrees
  */
 export function onPieceRotated(pieceId, rotationDegrees) {
+  if (isPieceOrGroupLocked(pieceId)) return;
   const piece = findPiece(pieceId);
   if (!piece) return;
 
@@ -185,6 +188,7 @@ export function onPieceRotated(pieceId, rotationDegrees) {
  * @param {number} pieceId - The ID of the piece to detach
  */
 export function onPieceDetached(pieceId) {
+  if (isPieceOrGroupLocked(pieceId)) return;
   const piece = findPiece(pieceId);
   if (!piece) return;
 
@@ -222,6 +226,7 @@ export function getSelectedPiece() {
  */
 export function fixSelectedPieceOrientation() {
   if (!selectedPiece) return false;
+  if (isPieceOrGroupLocked(selectedPiece.id)) return false;
 
   const currentRotation = selectedPiece.rotation;
   if (currentRotation === 0) return true;
