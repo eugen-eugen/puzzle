@@ -15,6 +15,21 @@ export function registerElementGetters(pieceGetter, groupGetter) {
 }
 
 /**
+ * Resolve the DOM element that should receive the "is-moving" class for a
+ * piece. Multi-piece groups use the group wrapper; single-piece groups and
+ * ungrouped pieces use the piece element directly.
+ */
+function getTargetElement(piece) {
+  if (piece.groupId) {
+    const group = groupManager.getGroup(piece.groupId);
+    if (group && group.allPieces.length > 1) {
+      return getGroupEl(piece.groupId);
+    }
+  }
+  return getPieceEl(piece.id);
+}
+
+/**
  * Apply the "is-moving" class to the DOM elements of the given pieces so
  * other players can see they are being controlled by a remote drag.
  */
@@ -23,13 +38,8 @@ function applyLockedOpacity(pieceIds) {
     const piece = state.pieces.find((p) => p.id === pieceId);
     if (!piece) continue;
 
-    if (piece.groupId) {
-      const el = getGroupEl(piece.groupId);
-      if (el) el.classList.add("is-moving");
-    } else {
-      const el = getPieceEl(pieceId);
-      if (el) el.classList.add("is-moving");
-    }
+    const el = getTargetElement(piece);
+    if (el) el.classList.add("is-moving");
   }
 }
 
@@ -42,24 +52,14 @@ function restoreOpacityIfUnlocked(pieceIds) {
     const piece = state.pieces.find((p) => p.id === pieceId);
     if (!piece) continue;
 
-    if (piece.groupId) {
-      const group = groupManager.getGroup(piece.groupId);
-      const groupPieces = group ? group.allPieces : [piece];
-      const stillLocked = groupPieces.some((p) =>
-        [...locks.values()].some((lock) => lock.pieceIds.has(p.id)),
-      );
-      if (!stillLocked) {
-        const el = getGroupEl(piece.groupId);
-        if (el) el.classList.remove("is-moving");
-      }
-    } else {
-      const stillLocked = [...locks.values()].some((lock) =>
-        lock.pieceIds.has(pieceId),
-      );
-      if (!stillLocked) {
-        const el = getPieceEl(pieceId);
-        if (el) el.classList.remove("is-moving");
-      }
+    const group = piece.groupId ? groupManager.getGroup(piece.groupId) : null;
+    const groupPieces = group ? group.allPieces : [piece];
+    const stillLocked = groupPieces.some((p) =>
+      [...locks.values()].some((lock) => lock.pieceIds.has(p.id)),
+    );
+    if (!stillLocked) {
+      const el = getTargetElement(piece);
+      if (el) el.classList.remove("is-moving");
     }
   }
 }
