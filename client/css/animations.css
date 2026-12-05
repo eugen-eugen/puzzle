@@ -34,3 +34,7 @@
 .remote-move-flash {
   animation: remote-move-flash 0.26s ease-out;
 }
+
+.is-moving {
+  opacity: 0.5;
+}
