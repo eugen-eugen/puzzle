@@ -1,66 +1,40 @@
 import { state } from "../game-engine.js";
 import { groupManager } from "../logic/group-manager.js";
+import { ELEMENTS_DISABLE, ELEMENTS_ENABLE } from "../constants/custom-events.js";
 
 const LOCK_TIMEOUT_MS = 5000;
 const locks = new Map();
 
-// Element getters are registered by network-manager.js to avoid a circular
-// dependency (drag-locks → piece-renderer → ui-interaction-manager → drag-locks).
-let getPieceEl = () => null;
-let getGroupEl = () => null;
-
-export function registerElementGetters(pieceGetter, groupGetter) {
-  getPieceEl = pieceGetter;
-  getGroupEl = groupGetter;
+/**
+ * Check whether any active lock still covers the given piece (or any member
+ * of its group).
+ */
+function isStillLocked(pieceId) {
+  const piece = state.pieces.find((p) => p.id === pieceId);
+  if (!piece) return false;
+  const group = piece.groupId ? groupManager.getGroup(piece.groupId) : null;
+  const pieces = group ? group.allPieces : [piece];
+  return pieces.some((p) =>
+    [...locks.values()].some((lock) => lock.pieceIds.has(p.id)),
+  );
 }
 
 /**
- * Resolve the DOM element that should receive the "is-moving" class for a
- * piece. Multi-piece groups use the group wrapper; single-piece groups and
- * ungrouped pieces use the piece element directly.
+ * After removing a lock, determine which of its pieces are no longer covered
+ * by any remaining lock (considering group membership) and dispatch
+ * ELEMENTS_ENABLE for those.
  */
-function getTargetElement(piece) {
-  if (piece.groupId) {
-    const group = groupManager.getGroup(piece.groupId);
-    if (group && group.allPieces.length > 1) {
-      return getGroupEl(piece.groupId);
+function dispatchEnableForUnlocked(pieceIds) {
+  const toEnable = new Set();
+  for (const pieceId of pieceIds) {
+    if (!isStillLocked(pieceId)) {
+      toEnable.add(pieceId);
     }
   }
-  return getPieceEl(piece.id);
-}
-
-/**
- * Apply the "is-moving" class to the DOM elements of the given pieces so
- * other players can see they are being controlled by a remote drag.
- */
-function applyLockedOpacity(pieceIds) {
-  for (const pieceId of pieceIds) {
-    const piece = state.pieces.find((p) => p.id === pieceId);
-    if (!piece) continue;
-
-    const el = getTargetElement(piece);
-    if (el) el.classList.add("is-moving");
-  }
-}
-
-/**
- * Remove the "is-moving" class, but only if no remaining lock still affects
- * the same piece (or group).
- */
-function restoreOpacityIfUnlocked(pieceIds) {
-  for (const pieceId of pieceIds) {
-    const piece = state.pieces.find((p) => p.id === pieceId);
-    if (!piece) continue;
-
-    const group = piece.groupId ? groupManager.getGroup(piece.groupId) : null;
-    const groupPieces = group ? group.allPieces : [piece];
-    const stillLocked = groupPieces.some((p) =>
-      [...locks.values()].some((lock) => lock.pieceIds.has(p.id)),
+  if (toEnable.size > 0) {
+    document.dispatchEvent(
+      new CustomEvent(ELEMENTS_ENABLE, { detail: { pieceIds: [...toEnable] } }),
     );
-    if (!stillLocked) {
-      const el = getTargetElement(piece);
-      if (el) el.classList.remove("is-moving");
-    }
   }
 }
 
@@ -76,7 +50,9 @@ export function receiveDragLock(data) {
   const duration = Math.min(remainingMs, LOCK_TIMEOUT_MS);
   const timer = setTimeout(() => releaseDragLock(lockId), duration);
   locks.set(lockId, { pieceIds: new Set(pieceIds), timer, expiresAt: Date.now() + duration });
-  applyLockedOpacity(pieceIds);
+  document.dispatchEvent(
+    new CustomEvent(ELEMENTS_DISABLE, { detail: { pieceIds } }),
+  );
 }
 
 export function releaseDragLock(lockId) {
@@ -84,7 +60,7 @@ export function releaseDragLock(lockId) {
   if (!lock) return;
   clearTimeout(lock.timer);
   locks.delete(lockId);
-  restoreOpacityIfUnlocked(lock.pieceIds);
+  dispatchEnableForUnlocked(lock.pieceIds);
 }
 
 export function clearDragLocks() {
@@ -96,11 +72,5 @@ export function isPieceOrGroupLocked(pieceId) {
     if (Date.now() >= lock.expiresAt) releaseDragLock(lockId);
   }
   if (locks.size === 0) return false;
-  const piece = state.pieces.find((p) => p.id === pieceId);
-  if (!piece) return false;
-  const group = piece.groupId ? groupManager.getGroup(piece.groupId) : null;
-  const pieces = group ? group.allPieces : [piece];
-  return pieces.some((p) =>
-    [...locks.values()].some((lock) => lock.pieceIds.has(p.id)),
-  );
+  return isStillLocked(pieceId);
 }

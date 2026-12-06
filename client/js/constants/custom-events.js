@@ -219,3 +219,21 @@ export const PIECES_CONNECTED = "pieces:connected";
  * @property {Object} detail.neighbors - Neighbors of the disconnected piece {NORTH: piece, EAST: piece, ...}
  */
 export const PIECES_DISCONNECTED = "pieces:disconnected";
+
+/**
+ * Dispatched when pieces should be visually disabled (e.g., locked by a remote drag).
+ * @type {string}
+ * @event elements:disable
+ * @property {Object} detail - Event detail
+ * @property {number[]} detail.pieceIds - IDs of the pieces to disable
+ */
+export const ELEMENTS_DISABLE = "elements:disable";
+
+/**
+ * Dispatched when previously disabled pieces should be visually re-enabled.
+ * @type {string}
+ * @event elements:enable
+ * @property {Object} detail - Event detail
+ * @property {number[]} detail.pieceIds - IDs of the pieces to re-enable
+ */
+export const ELEMENTS_ENABLE = "elements:enable";

@@ -10,6 +10,8 @@
 import { Point } from "../geometry/point.js";
 import { Rectangle } from "../geometry/rectangle.js";
 import { getPieceElement } from "../logic/piece-renderer.js";
+import { getGroupElement } from "../logic/group-renderer.js";
+import { groupManager } from "../logic/group-manager.js";
 import { Util } from "../utils/numeric-util.js";
 import { state } from "../game-engine.js";
 import { gameTableController } from "../logic/game-table-controller.js";
@@ -27,6 +29,8 @@ import {
   PIECE_LONG_PRESS_START,
   PIECE_LONG_PRESS_END,
   GROUPS_CHANGED,
+  ELEMENTS_DISABLE,
+  ELEMENTS_ENABLE,
 } from "../constants/custom-events.js";
 import { registerGlobalEvent } from "../utils/event-util.js";
 import { boundingFrame } from "../geometry/polygon.js";
@@ -131,6 +135,39 @@ registerGlobalEvent(GROUPS_CHANGED, (event) => {
 
     drawBorders(ctx, piece.paths, piece);
   });
+});
+
+// Resolve the DOM element that should receive the "is-moving" class for a
+// piece. Multi-piece groups use the group wrapper; single-piece groups and
+// ungrouped pieces use the piece element directly.
+function getMovingTargetElement(piece) {
+  if (piece.groupId) {
+    const group = groupManager.getGroup(piece.groupId);
+    if (group && group.allPieces.length > 1) {
+      return getGroupElement(piece.groupId);
+    }
+  }
+  return getPieceElement(piece.id);
+}
+
+registerGlobalEvent(ELEMENTS_DISABLE, (event) => {
+  const { pieceIds } = event.detail;
+  for (const pieceId of pieceIds) {
+    const piece = state.pieces.find((p) => p.id === pieceId);
+    if (!piece) continue;
+    const el = getMovingTargetElement(piece);
+    if (el) el.classList.add("is-moving");
+  }
+});
+
+registerGlobalEvent(ELEMENTS_ENABLE, (event) => {
+  const { pieceIds } = event.detail;
+  for (const pieceId of pieceIds) {
+    const piece = state.pieces.find((p) => p.id === pieceId);
+    if (!piece) continue;
+    const el = getMovingTargetElement(piece);
+    if (el) el.classList.remove("is-moving");
+  }
 });
 
 // Initialize the viewport element reference

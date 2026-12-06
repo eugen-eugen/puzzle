@@ -31,12 +31,7 @@ import {
   isPieceOrGroupLocked,
   receiveDragLock,
   releaseDragLock,
-  registerElementGetters,
 } from "./drag-locks.js";
-
-// Register element getters so drag-locks.js can apply visual feedback
-// without importing the renderer modules directly (avoids circular dep).
-registerElementGetters(getPieceElement, getGroupElement);
 
 // ================================
 // Configuration
