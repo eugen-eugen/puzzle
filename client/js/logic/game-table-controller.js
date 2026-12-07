@@ -16,9 +16,19 @@ import {
   setPieceElements,
 } from "../ui/display.js";
 import { groupManager } from "./group-manager.js";
-import { hasGroupElement, updateGroupPosition } from "./group-renderer.js";
+import {
+  hasGroupElement,
+  updateGroupPosition,
+  getGroupElement,
+} from "./group-renderer.js";
 import { state } from "../game-engine.js";
 import { ALL_SIDES } from "../constants/piece-constants.js";
+import {
+  ELEMENTS_DISABLE,
+  ELEMENTS_ENABLE,
+  GROUPS_CHANGED,
+} from "../constants/custom-events.js";
+import { registerGlobalEvent } from "../utils/event-util.js";
 // Spatial index now fully managed here
 import { SpatialIndex } from "../utils/spatial-index.js";
 //TODO: this modul is only pretended to work with pieces, not html-elements directly. Maybe rename pieceElements to piecePositions or so?
@@ -535,3 +545,60 @@ export class GameTableController {
 export const gameTableController = new GameTableController();
 
 // (Removed global window exposure – import where needed instead)
+
+// ----------------------------
+// Remote drag lock visual feedback
+// ----------------------------
+
+/**
+ * Resolve the DOM element that should receive the "is-moving" class for a
+ * piece. Multi-piece groups use the group wrapper; single-piece groups and
+ * ungrouped pieces use the piece element directly.
+ */
+function getMovingTargetElement(piece) {
+  if (piece.groupId) {
+    const group = groupManager.getGroup(piece.groupId);
+    if (group && group.allPieces.length > 1) {
+      return getGroupElement(piece.groupId);
+    }
+  }
+  return gameTableController.pieceElements?.get(piece.id) || null;
+}
+
+// Keep lock state separate from the DOM: a group change can replace the
+// rendered element while the remote drag lock is still active.
+const movingPieceIds = new Set();
+const movingElements = new Set();
+
+function syncMovingClasses() {
+  movingElements.forEach((element) => element.classList.remove("is-moving"));
+  movingElements.clear();
+
+  for (const pieceId of movingPieceIds) {
+    const piece = state.pieces.find((p) => p.id === pieceId);
+    if (!piece) continue;
+    const element = getMovingTargetElement(piece);
+    if (!element) continue;
+    element.classList.add("is-moving");
+    movingElements.add(element);
+  }
+}
+
+registerGlobalEvent(ELEMENTS_DISABLE, (event) => {
+  const { pieceIds } = event.detail;
+  pieceIds.forEach((pieceId) => movingPieceIds.add(pieceId));
+  syncMovingClasses();
+});
+
+registerGlobalEvent(ELEMENTS_ENABLE, (event) => {
+  const { pieceIds } = event.detail;
+  pieceIds.forEach((pieceId) => movingPieceIds.delete(pieceId));
+  syncMovingClasses();
+});
+
+registerGlobalEvent(GROUPS_CHANGED, () => {
+  // The group renderer replaces wrappers in its own animation-frame callback.
+  // Re-apply after that so the lock class moves to the newly rendered target
+  // instead of remaining on a hidden piece or a removed wrapper.
+  requestAnimationFrame(syncMovingClasses);
+});

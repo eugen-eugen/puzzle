@@ -233,6 +233,11 @@ export function checkPuzzleCorrectness() {
 
 // Bootstrap with i18n before initializing UI & persistence
 async function bootstrap() {
+  // Parse the mode before the first async boundary so joined players never see
+  // the control bar while the app is initializing.
+  parseDeepLinkParams();
+  document.body.classList.toggle("online-joined", state.onlineMode === "join");
+
   await initI18n();
   applyTranslations();
 
@@ -252,9 +257,6 @@ async function bootstrap() {
   showShareButton();
 
   // Deep link mode: ?image=<url>&pieces=<n>&norotate=y&removeColor=y
-  // Parse and save to state
-  parseDeepLinkParams();
-
   // Online multiplayer mode: ?online=new or ?online=<roomId>
   if (state.onlineMode === "join") {
     // Joining an existing game - connect to server, receive config, load puzzle

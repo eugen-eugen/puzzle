@@ -14,6 +14,7 @@
 }
 html,body {margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--font-stack);}
 .top-bar {display:flex;align-items:center;gap:1rem;padding:.5rem 1rem;background:var(--panel);border-bottom:1px solid var(--border);}
+body.online-joined .top-bar {display:none;}
 .logo {font-weight:600;letter-spacing:.5px;}
 .controls {display:flex;align-items:center;gap:.75rem;font-size:.875rem;}
 .controls input[type=file] {color:var(--text);}
