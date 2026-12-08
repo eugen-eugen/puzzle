@@ -250,7 +250,6 @@ export class PuzzleRoom extends DurableObject {
     const clientId = crypto.randomUUID();
 
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ clientId });
 
     // Count the joining player explicitly. Right after acceptWebSocket() the
     // runtime may not yet reflect the new socket in getWebSockets() (or it may
@@ -260,9 +259,19 @@ export class PuzzleRoom extends DurableObject {
     // sockets and add one for the socket we just accepted.
     const otherSockets = this.getConnectedSockets().filter((socket) => socket !== server);
     const playerCount = otherSockets.length + 1;
-    // Assign a random astronomical name to the joining player and deliver it
-    // inside the init_state join response.
-    const playerName = randomPlayerName();
+
+    // Collect the names already assigned to players in this room so the new
+    // player gets a unique name while those players are connected.
+    const takenNames = new Set();
+    for (const socket of otherSockets) {
+      const attachment = socket.deserializeAttachment() || {};
+      if (attachment.playerName) takenNames.add(attachment.playerName);
+    }
+
+    // Assign a random astronomical name that is not yet taken in this room
+    // and deliver it inside the init_state join response.
+    const playerName = randomPlayerName(takenNames);
+    server.serializeAttachment({ clientId, playerName });
     send(server, "init_state", createInitState(this.session, roomId, playerCount, playerName));
     broadcast(otherSockets, "player_count", { count: playerCount });
 

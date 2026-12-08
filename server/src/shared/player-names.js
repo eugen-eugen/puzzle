@@ -3,7 +3,7 @@
 // Names are assigned server-side and delivered to the client inside the
 // init_state join response.
 
-const PLAYER_NAMES = [
+export const PLAYER_NAMES = [
   // Planets
   "Mercury",
   "Venus",
@@ -71,10 +71,16 @@ const PLAYER_NAMES = [
 ];
 
 /**
- * Pick a random player name from the list.
+ * Pick a random player name from the list, avoiding names that are already
+ * taken (e.g. by other players currently connected to the same room).
+ * If every name is taken, falls back to the full list so a name is always
+ * returned.
+ * @param {Set<string>} [taken] - Names to avoid assigning.
  * @returns {string} The player's name.
  */
-export function randomPlayerName() {
-  const index = Math.floor(Math.random() * PLAYER_NAMES.length);
-  return PLAYER_NAMES[index];
+export function randomPlayerName(taken = new Set()) {
+  const available = PLAYER_NAMES.filter((name) => !taken.has(name));
+  const pool = available.length > 0 ? available : PLAYER_NAMES;
+  const index = Math.floor(Math.random() * pool.length);
+  return pool[index];
 }

@@ -155,3 +155,72 @@ test("drag locks are broadcast to other players without persisting session state
   }));
   assert.equal(receiver.send.mock.callCount(), 2);
 });
+
+test("init_state assigns unique player names to sockets joining the same room", async () => {
+  const sockets = [];
+
+  class FakeSocket {
+    constructor() {
+      this.readyState = WebSocket.OPEN;
+      this.attachment = null;
+      this.sent = [];
+    }
+    serializeAttachment(data) {
+      this.attachment = data;
+    }
+    deserializeAttachment() {
+      return this.attachment;
+    }
+    send(data) {
+      this.sent.push(JSON.parse(data));
+    }
+    close() {}
+  }
+
+  // Node lacks WebSocketPair and rejects Response status 101, so stub both
+  // for the duration of this test.
+  const OriginalWebSocketPair = globalThis.WebSocketPair;
+  const OriginalResponse = globalThis.Response;
+  globalThis.WebSocketPair = class {
+    constructor() {
+      // Object.values() on the pair yields [client, server]
+      this.client = new FakeSocket();
+      this.server = new FakeSocket();
+    }
+  };
+  globalThis.Response = class {
+    constructor(body, init = {}) {
+      this.body = body;
+      this.status = init.status;
+      this.webSocket = init.webSocket;
+    }
+  };
+
+  try {
+    const ctx = {
+      blockConcurrencyWhile: () => {},
+      getWebSockets: () => sockets,
+      acceptWebSocket: (ws) => sockets.push(ws),
+      storage: { put: mock.fn(), setAlarm: mock.fn() },
+    };
+    const room = new PuzzleRoom(ctx, {});
+
+    room.handleWebSocket("room1");
+    room.handleWebSocket("room1");
+
+    assert.equal(sockets.length, 2);
+    const [first, second] = sockets;
+    const firstName = first.deserializeAttachment().playerName;
+    const secondName = second.deserializeAttachment().playerName;
+    assert.notEqual(firstName, secondName);
+
+    // Each socket received its own init_state carrying the assigned name
+    const firstInit = first.sent.find((message) => message.type === "init_state");
+    const secondInit = second.sent.find((message) => message.type === "init_state");
+    assert.equal(firstInit.payload.playerName, firstName);
+    assert.equal(secondInit.payload.playerName, secondName);
+  } finally {
+    globalThis.WebSocketPair = OriginalWebSocketPair;
+    globalThis.Response = OriginalResponse;
+  }
+});
