@@ -1,8 +1,16 @@
 import { t } from "../../i18n.js";
 
-export function onlineDialogTemplate({ roomId, playerCount, joinUrl }) {
+export function onlineDialogTemplate({ roomId, playerCount, joinUrl, playerName }) {
+  const nameField = playerName
+    ? `<div class="dialog-field">
+       <label>${t("online.playerName")}</label>
+       <div class="dialog-value">${playerName}</div>
+     </div>`
+    : "";
+
   return `
     <h3>🌐 ${t("online.title")}</h3>
+    ${nameField}
     <div class="dialog-field">
       <label>${t("online.roomId")}</label>
       <div class="dialog-value">${roomId}</div>

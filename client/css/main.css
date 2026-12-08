@@ -303,6 +303,14 @@ input[type=range]::-moz-range-thumb:hover {
 }
 .dialog-panel .btn-close:hover {background:var(--danger);}
 
+/* Message modal (e.g. room entry notification) */
+.dialog-panel .dialog-message {margin:0 0 1rem;font-size:1rem;line-height:1.5;color:var(--text);}
+.dialog-panel .btn-ok {
+  display:block;width:100%;padding:8px;border:none;border-radius:var(--radius);
+  background:var(--accent-green);color:#fff;cursor:pointer;font-size:0.9rem;
+}
+.dialog-panel .btn-ok:hover {filter:brightness(1.15);}
+
 /* Share dropdown menu */
 .share-menu {
   position:fixed;top:40px;right:8px;z-index:10000;

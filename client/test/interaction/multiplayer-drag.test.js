@@ -27,7 +27,12 @@ class FakeSocket extends EventTarget {
     this.readyState = FakeSocket.OPEN;
     this.messages = [];
     FakeSocket.instance = this;
-    queueMicrotask(() => this.dispatchEvent(new Event("open")));
+    queueMicrotask(() => {
+      this.dispatchEvent(new Event("open"));
+      // Mirror the real server: deliver init_state with the server-assigned
+      // player name right after the socket opens.
+      this.receive("init_state", { playerCount: 1, playerName: "Vega" });
+    });
   }
   send(message) {
     this.messages.push(JSON.parse(message));

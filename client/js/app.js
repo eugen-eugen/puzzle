@@ -15,8 +15,9 @@ import {
   setCurrentImageForPersistence,
 } from "./persistence/persistence.js";
 import { showResumeModal } from "./components/resume.js";
+import { showMessageModal } from "./components/message-modal.js";
 import { state } from "./game-engine.js";
-import { initI18n, applyTranslations } from "./i18n.js";
+import { initI18n, applyTranslations, t } from "./i18n.js";
 import { loadRemoteImageWithTimeout } from "./utils/image-util.js";
 import { gameTableController } from "./logic/game-table-controller.js";
 import {
@@ -305,6 +306,9 @@ async function bootstrap() {
             }
 
             showOnlineGameInfo(initState.roomId);
+            showMessageModal({
+              message: t("online.enteredRoom", { name: state.playerName }),
+            });
             deepLinkActive = false;
           },
           onError: () => {
@@ -330,6 +334,9 @@ async function bootstrap() {
     await initOnlineMode({
       onRoomCreated: (roomId) => {
         showOnlineGameInfo(roomId);
+        showMessageModal({
+          message: t("online.enteredRoom", { name: state.playerName }),
+        });
       },
       onError: (msg) => {
         console.error("[online] Failed to create room:", msg);

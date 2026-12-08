@@ -6,6 +6,7 @@ import {
   createInitState,
   createPuzzleSession,
 } from "./shared/puzzle-session.js";
+import { randomPlayerName } from "./shared/player-names.js";
 
 const ROOM_LIST_KEY = "recent_rooms";
 const MAX_RECENT_ROOMS = 5;
@@ -259,7 +260,10 @@ export class PuzzleRoom extends DurableObject {
     // sockets and add one for the socket we just accepted.
     const otherSockets = this.getConnectedSockets().filter((socket) => socket !== server);
     const playerCount = otherSockets.length + 1;
-    send(server, "init_state", createInitState(this.session, roomId, playerCount));
+    // Assign a random astronomical name to the joining player and deliver it
+    // inside the init_state join response.
+    const playerName = randomPlayerName();
+    send(server, "init_state", createInitState(this.session, roomId, playerCount, playerName));
     broadcast(otherSockets, "player_count", { count: playerCount });
 
     return new Response(null, {

@@ -113,7 +113,8 @@ export async function fetchRecentRooms() {
  * @param {boolean} config.noRotate - Whether rotation is disabled
  * @param {boolean} config.removeColor - Whether grayscale is enabled
  * @param {string} [config.license] - Image license
- * @returns {Promise<string>} The room/game ID for sharing
+ * @returns {Promise<{roomId: string, playerName: string}>} The room/game ID for
+ *   sharing and the random name the server assigned to this player.
  */
 export async function startOnlineGame(config) {
   room = await createWorkerRoom({
@@ -130,14 +131,19 @@ export async function startOnlineGame(config) {
 
   setupRoomListeners();
 
+  // The server assigns a random player name and delivers it inside the
+  // init_state join response; wait for it before handing control back.
+  const initState = await room.initState;
+
   console.log(`[NetworkManager] Started online game: ${room.id}`);
-  return room.id;
+  return { roomId: room.id, playerName: initState.playerName };
 }
 
 /**
  * Join an existing online game by room ID.
  * @param {string} roomId - The game/room ID to join
- * @returns {Promise<Object>} The initial state { config, pieces }
+ * @returns {Promise<Object>} The initial state { config, pieces, playerName }
+ *   where playerName is the random name the server assigned to this player.
  */
 export async function joinOnlineGame(roomId) {
   room = await connectWorkerRoom(roomId);

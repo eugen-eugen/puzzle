@@ -50,8 +50,11 @@ export async function initOnlineMode(callbacks) {
         license: state.deepLinkLicense,
       };
 
-      const roomId = await startOnlineGame(config);
+      // The server assigns a random player name and delivers it inside the
+      // init_state join response.
+      const { roomId, playerName } = await startOnlineGame(config);
       state.onlineRoomId = roomId;
+      state.playerName = playerName;
 
       if (callbacks.onRoomCreated) {
         callbacks.onRoomCreated(roomId);
@@ -65,8 +68,10 @@ export async function initOnlineMode(callbacks) {
       console.log(`[OnlineGame] Room created: ${roomId}`);
       console.log(`[OnlineGame] Share URL: ${buildJoinUrl(roomId)}`);
     } else if (state.onlineMode === "join") {
-      // Join an existing room
+      // Join an existing room. The init state carries the server-assigned
+      // player name for this client.
       const initState = await joinOnlineGame(state.onlineRoomId);
+      state.playerName = initState.playerName;
 
       if (callbacks.onJoinReceiveConfig) {
         callbacks.onJoinReceiveConfig(initState);

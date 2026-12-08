@@ -8,6 +8,7 @@
   "button.orientationTip": "🧭",
   "button.orientationTipTooltip": "Повернути деталь на 0°",
   "button.help": "?",
+  "button.ok": "ОК",
   "aria.pieceBox": "Область деталей",
   "status.emptyProgress": "0 / 0 (0%)",
   "status.generating": "Генерація...",
@@ -35,5 +36,19 @@
   "gallery.filterStudent": "Студент (10-100 деталей)",
   "gallery.filterMaster": "Майстер (>100 деталей)",
   "gallery.noPictures": "Для цього фільтра немає доступних зображень.",
-  "gallery.itemTooltip": "{title} - Почати пазл із {pieces} деталями"
+  "gallery.itemTooltip": "{title} - Почати пазл із {pieces} деталями",
+  "online.openInfo": "Інформація про онлайн-гру",
+  "online.share": "Поділитися як онлайн-грою",
+  "online.title": "Онлайн-гра",
+  "online.roomId": "ID кімнати",
+  "online.players": "Гравці",
+  "online.shareLink": "Посилання",
+  "online.copy": "Копіювати",
+  "online.copyLink": "Копіювати посилання",
+  "online.copied": "Скопійовано!",
+  "online.shareWhatsApp": "Надіслати через WhatsApp",
+  "online.whatsAppMessage": "Приєднуйся до мого пазла!",
+  "online.playerName": "Ваше ім'я",
+  "online.enteredRoom": "Ви увійшли в цю кімнату як {name}",
+  "online.close": "Закрити"
 }

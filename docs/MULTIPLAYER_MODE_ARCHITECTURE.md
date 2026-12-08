@@ -86,7 +86,7 @@ Multiplayer starts from URL params:
 
 1. Joiner opens WebSocket to `/api/rooms/<roomId>?clientId=<clientId>`.
 2. Worker forwards the upgrade to the Durable Object, then records the room in the joiner's per-client room list (role `joined`) using `ctx.waitUntil()`. This keeps the KV update alive after the response without delaying the handshake; failures are logged.
-3. Durable Object accepts socket and returns `init_state`.
+3. Durable Object accepts socket and returns `init_state`, including a randomly assigned player name.
 4. Joiner loads the image from `init_state.config.imageUrl`.
 5. Joiner reconstructs full puzzle pieces from `init_state.pieces` when available.
 6. Joiner applies latest positions from `init_state.piecePositions`.
@@ -135,7 +135,8 @@ All WebSocket messages use JSON envelopes:
 Message types:
 
 - `init_state` (server -> client)
-  - Initial snapshot on connect.
+  - Initial snapshot on connect. Includes the server-assigned `playerName`
+    (random astronomical name) for the connecting player.
 
 - `move` (client -> server)
   - Incremental movement updates for one piece or a whole group.

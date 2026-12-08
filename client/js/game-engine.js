@@ -46,6 +46,7 @@ class State {
     // Online multiplayer state
     this.onlineMode = null; // "host" | "join" | null
     this.onlineRoomId = null; // Room ID for joining
+    this.playerName = null; // Random name assigned in multiplayer mode
 
     // Viewport state (pan/zoom)
     this.viewport = {

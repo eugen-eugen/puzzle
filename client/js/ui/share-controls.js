@@ -42,9 +42,10 @@ export function showShareButton() {
         removeColor: state.puzzleSettings?.removeColor || false,
         license: state.image?.license || null,
       };
-      const roomId = await startOnlineGame(config);
+      const { roomId, playerName } = await startOnlineGame(config);
       state.onlineMode = "host";
       state.onlineRoomId = roomId;
+      state.playerName = playerName;
       sendFullState();
       sendConfig(config);
       btn.style.right = "40px";
@@ -161,7 +162,12 @@ function openOnlineDialog(roomId, joinUrl) {
   const badge = document.getElementById("online-player-badge");
   const playerCount = badge ? badge.textContent : "1";
 
-  dialog.innerHTML = onlineDialogTemplate({ roomId, playerCount, joinUrl });
+  dialog.innerHTML = onlineDialogTemplate({
+    roomId,
+    playerCount,
+    joinUrl,
+    playerName: state.playerName,
+  });
 
   overlay.appendChild(dialog);
   document.body.appendChild(overlay);

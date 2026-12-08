@@ -54,13 +54,14 @@ export function applyConfig(session, data = {}) {
   if (data.license !== undefined) session.config.license = data.license;
 }
 
-export function createInitState(session, roomId, playerCount) {
+export function createInitState(session, roomId, playerCount, playerName) {
   return {
     config: session.config,
     pieces: session.fullState,
     piecePositions: session.pieces,
     roomId,
     playerCount,
+    playerName,
   };
 }
 
