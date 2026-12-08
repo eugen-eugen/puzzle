@@ -1,9 +1,0 @@
-ase: [2026-09-05 19:14:12.214]: [INFO]: service: listening on port 42282
-ase: [2026-09-05 19:15:41.192]: [INFO]: mcp: POST /mcp [tools/call] ase_diagram {"diagram":"flowchart TB\n    subgraph Client[\"Client (Browser)\"]\n        APP[app.js\\nBootstrap] --> STATE[game-engine.js\\nState singleton]\n        APP --> JIG[jigsaw-generator.js\\nLattice piec…
-ase: [2026-09-05 21:50:25.396]: [INFO]: mcp: POST /mcp [tools/call] ase_artifact_name {"filename":"index.html","kind":"spec"}
-ase: [2026-09-05 21:50:32.915]: [INFO]: mcp: POST /mcp [tools/call] ase_specbook_lint {}
-ase: [2026-09-05 21:55:24.014]: [INFO]: mcp: POST /mcp [tools/call] ase_artifact_list {"kind":["spec"]}
-ase: [2026-09-05 21:57:35.508]: [INFO]: mcp: POST /mcp [tools/call] ase_timestamp {}
-ase: [2026-09-05 22:48:12.511]: [INFO]: service: idle timeout reached, stopping
-ase: [2026-09-05 22:50:47.962]: [INFO]: service: listening on port 43359
-ase: [2026-09-05 23:21:48.024]: [INFO]: service: idle timeout reached, stopping
