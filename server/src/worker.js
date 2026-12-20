@@ -69,6 +69,20 @@ function broadcast(sockets, type, payload, except = null) {
   }
 }
 
+// Build the player roster from the socket attachments in connection order.
+function buildRoster(sockets) {
+  const roster = [];
+  for (const socket of sockets) {
+    const attachment = socket.deserializeAttachment() || {};
+    if (!attachment.clientId) continue;
+    roster.push({
+      clientId: attachment.clientId,
+      playerName: attachment.playerName || null,
+    });
+  }
+  return roster;
+}
+
 function withCorsHeaders(request, response) {
   const headers = new Headers(response.headers);
   const corsHeaders = getCorsHeaders(request);
@@ -272,7 +286,18 @@ export class PuzzleRoom extends DurableObject {
     // and deliver it inside the init_state join response.
     const playerName = randomPlayerName(takenNames);
     server.serializeAttachment({ clientId, playerName });
-    send(server, "init_state", createInitState(this.session, roomId, playerCount, playerName));
+
+    // The joining player baselines the full roster (join order, own client
+    // ID) silently from the init_state response; the already seated players
+    // receive a player_roster update instead.
+    const roster = buildRoster(otherSockets);
+    roster.push({ clientId, playerName });
+    send(
+      server,
+      "init_state",
+      createInitState(this.session, roomId, playerCount, playerName, roster, clientId),
+    );
+    broadcast(otherSockets, "player_roster", { players: roster });
     broadcast(otherSockets, "player_count", { count: playerCount });
 
     return new Response(null, {
@@ -337,6 +362,9 @@ export class PuzzleRoom extends DurableObject {
 
   async webSocketClose(ws, code, reason) {
     const remainingSockets = this.getConnectedSockets().filter((socket) => socket !== ws);
+    broadcast(remainingSockets, "player_roster", {
+      players: buildRoster(remainingSockets),
+    });
     broadcast(remainingSockets, "player_count", {
       count: remainingSockets.length,
     });

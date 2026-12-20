@@ -51,5 +51,8 @@
   "online.whatsAppMessage": "Присоединяйся к моему пазлу!",
   "online.playerName": "Ваше имя",
   "online.enteredRoom": "Вы вошли в эту комнату как {name}",
+  "online.you": "вы",
+  "online.joined": "{name} заходит в комнату",
+  "online.left": "{name} выходит из комнаты",
   "online.close": "Закрыть"
 }

@@ -87,6 +87,22 @@ export function getPlayerCount() {
 }
 
 /**
+ * Get the player roster of the current online room in join order
+ * @returns {Array<{clientId: string, playerName: string|null}>}
+ */
+export function getPlayerRoster() {
+  return room?.players || [];
+}
+
+/**
+ * Get the server-assigned client ID of this player
+ * @returns {string|null}
+ */
+export function getOwnClientId() {
+  return room?.clientId || null;
+}
+
+/**
  * Fetch the list of online game rooms this client has been in (created or
  * joined) from the server.
  * @returns {Promise<Array<{roomId: string, imageUrl: string|null, pieceCount: number|null, createdAt: number}>>}
@@ -426,6 +442,25 @@ function setupRoomListeners() {
     );
   });
 
+  // Receive player roster updates: replace the roster wholesale and carry
+  // the join and leave changes against the previous roster in the event.
+  room.onMessage("player_roster", (data) => {
+    const previous = room.players || [];
+    const players = Array.isArray(data?.players) ? data.players : [];
+    const previousIds = new Set(previous.map((player) => player.clientId));
+    const currentIds = new Set(players.map((player) => player.clientId));
+    room.players = players;
+    document.dispatchEvent(
+      new CustomEvent("online:player_roster", {
+        detail: {
+          players,
+          joined: players.filter((player) => !previousIds.has(player.clientId)),
+          left: previous.filter((player) => !currentIds.has(player.clientId)),
+        },
+      }),
+    );
+  });
+
   // Handle disconnection
   room.onLeave((code) => {
     if (room !== currentRoom) return;
@@ -511,6 +546,8 @@ async function connectWorkerRoom(roomId) {
     id: roomId,
     sessionId: roomId,
     playerCount: 1,
+    clientId: null,
+    players: [],
     initState,
     onMessage(type, callback) {
       if (!listeners.has(type)) listeners.set(type, new Set());
@@ -543,6 +580,10 @@ async function connectWorkerRoom(roomId) {
 
       if (message.type === "init_state") {
         roomLike.playerCount = message.payload?.playerCount ?? 1;
+        // Baseline the own client ID and the player roster silently from the
+        // join response; later join and leave changes arrive as player_roster.
+        roomLike.clientId = message.payload?.clientId ?? null;
+        roomLike.players = message.payload?.players ?? [];
         resolveInitState?.(message.payload);
       }
 
