@@ -1,12 +1,34 @@
 import { t } from "../../i18n.js";
 
-export function onlineDialogTemplate({ roomId, playerCount, joinUrl, playerName }) {
+export function onlineDialogTemplate({
+  roomId,
+  playerCount,
+  joinUrl,
+  playerName,
+  players = [],
+  ownClientId = null,
+}) {
   const nameField = playerName
     ? `<div class="dialog-field">
        <label>${t("online.playerName")}</label>
        <div class="dialog-value">${playerName}</div>
      </div>`
     : "";
+
+  // List every player's name in join order, marking the own entry with the
+  // localized "you" text; fall back to the bare count before the roster has
+  // been baselined.
+  const you = t("online.you");
+  const playerNames =
+    players.length > 0
+      ? players
+          .map((player) =>
+            player.clientId && player.clientId === ownClientId
+              ? `${player.playerName} (${you})`
+              : player.playerName,
+          )
+          .join(", ")
+      : String(playerCount);
 
   return `
     <h3>🌐 ${t("online.title")}</h3>
@@ -17,7 +39,7 @@ export function onlineDialogTemplate({ roomId, playerCount, joinUrl, playerName 
     </div>
     <div class="dialog-field">
       <label>${t("online.players")}</label>
-      <div id="online-dialog-players" class="dialog-value">${playerCount}</div>
+      <div id="online-dialog-players" class="dialog-value">${playerNames}</div>
     </div>
     <div class="dialog-field">
       <label>${t("online.shareLink")}</label>

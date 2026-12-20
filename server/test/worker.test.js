@@ -219,8 +219,60 @@ test("init_state assigns unique player names to sockets joining the same room", 
     const secondInit = second.sent.find((message) => message.type === "init_state");
     assert.equal(firstInit.payload.playerName, firstName);
     assert.equal(secondInit.payload.playerName, secondName);
+
+    // The joining client sees the seated player in its init_state roster,
+    // which carries the join order, the own client ID, and the full roster.
+    const firstAttachment = first.deserializeAttachment();
+    const secondAttachment = second.deserializeAttachment();
+    assert.equal(secondInit.payload.clientId, secondAttachment.clientId);
+    assert.deepEqual(secondInit.payload.players, [
+      { clientId: firstAttachment.clientId, playerName: firstName },
+      { clientId: secondAttachment.clientId, playerName: secondName },
+    ]);
+
+    // The seated client receives a player_roster update with the same roster
+    // without moving a piece.
+    const rosterUpdate = first.sent.find((message) => message.type === "player_roster");
+    assert.deepEqual(rosterUpdate.payload.players, secondInit.payload.players);
   } finally {
     globalThis.WebSocketPair = OriginalWebSocketPair;
     globalThis.Response = OriginalResponse;
   }
+});
+
+test("player_roster drops the leaving player when a client disconnects", async () => {
+  class FakeSocket {
+    constructor(clientId, playerName) {
+      this.readyState = WebSocket.OPEN;
+      this.attachment = { clientId, playerName };
+      this.sent = [];
+    }
+    serializeAttachment(data) {
+      this.attachment = data;
+    }
+    deserializeAttachment() {
+      return this.attachment;
+    }
+    send(data) {
+      this.sent.push(JSON.parse(data));
+    }
+    close() {}
+  }
+
+  const seated = new FakeSocket("client-seated", "Vega");
+  const leaver = new FakeSocket("client-leaver", "Mira");
+  const ctx = {
+    blockConcurrencyWhile: () => {},
+    getWebSockets: () => [seated, leaver],
+    storage: { put: mock.fn() },
+  };
+  const room = new PuzzleRoom(ctx, {});
+
+  await room.webSocketClose(leaver, 1000, "bye");
+
+  // The remaining client's roster drops to only its own name.
+  const rosterUpdate = seated.sent.find((message) => message.type === "player_roster");
+  assert.deepEqual(rosterUpdate.payload.players, [
+    { clientId: "client-seated", playerName: "Vega" },
+  ]);
 });

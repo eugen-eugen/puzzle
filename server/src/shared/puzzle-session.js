@@ -54,7 +54,7 @@ export function applyConfig(session, data = {}) {
   if (data.license !== undefined) session.config.license = data.license;
 }
 
-export function createInitState(session, roomId, playerCount, playerName) {
+export function createInitState(session, roomId, playerCount, playerName, players = [], clientId = null) {
   return {
     config: session.config,
     pieces: session.fullState,
@@ -62,6 +62,8 @@ export function createInitState(session, roomId, playerCount, playerName) {
     roomId,
     playerCount,
     playerName,
+    clientId,
+    players,
   };
 }
 

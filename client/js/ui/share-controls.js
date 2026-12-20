@@ -9,7 +9,10 @@ import {
   sendFullState,
   sendConfig,
   getPlayerCount,
+  getPlayerRoster,
+  getOwnClientId,
 } from "../comm/network-manager.js";
+import { showMessageModal } from "../components/message-modal.js";
 import { onlineDialogTemplate } from "./templates/online-dialog-template.js";
 
 /**
@@ -142,6 +145,16 @@ export function showOnlineGameInfo(roomId) {
     const el = document.getElementById("online-player-badge");
     if (el) el.textContent = String(event.detail.count);
   });
+
+  // Hint in-game about players joining or leaving the room
+  document.addEventListener("online:player_roster", (event) => {
+    for (const player of event.detail.joined) {
+      showMessageModal({ message: t("online.joined", { name: player.playerName }) });
+    }
+    for (const player of event.detail.left) {
+      showMessageModal({ message: t("online.left", { name: player.playerName }) });
+    }
+  });
 }
 
 function openOnlineDialog(roomId, joinUrl) {
@@ -167,6 +180,8 @@ function openOnlineDialog(roomId, joinUrl) {
     playerCount,
     joinUrl,
     playerName: state.playerName,
+    players: getPlayerRoster(),
+    ownClientId: getOwnClientId(),
   });
 
   overlay.appendChild(dialog);
