@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
 .venv/
+.ase/
 
 # Build output
 dist/
