@@ -1,3 +1,5 @@
+import { createSessionStore } from "multiplay/server";
+
 export function createPuzzleSession(options = {}) {
   return {
     config: {
@@ -73,3 +75,40 @@ export function countPlayers(clients) {
   if (typeof clients.length === "number") return clients.length;
   return 0;
 }
+
+/**
+ * The puzzle session store: maps the generic multiplay session protocol onto
+ * the puzzle session shape above. The move/full-state/config messages carry
+ * the puzzle payloads nested under their keys.
+ */
+export const puzzleSessionStore = createSessionStore({
+  createSession: createPuzzleSession,
+
+  applyMove(session, data) {
+    applyMove(session, data?.pieces);
+  },
+
+  applyFullState(session, data) {
+    applyFullState(session, data?.pieces ?? []);
+  },
+
+  applyConfig,
+
+  roomMetadata(options = {}) {
+    return {
+      imageUrl: options.imageUrl || null,
+      pieceCount: options.pieceCount || null,
+    };
+  },
+
+  createInitState(session, context = {}) {
+    return createInitState(
+      session,
+      context.roomId,
+      context.playerCount,
+      context.playerName,
+      context.players,
+      context.clientId,
+    );
+  },
+});

@@ -4,10 +4,16 @@ This document explains how online multiplayer is structured in the puzzle projec
 
 ## 1. High-Level Design
 
-The multiplayer implementation uses a client-server architecture:
+The multiplayer implementation uses a client-server architecture. The
+reusable multiplayer core lives in the sibling `multiplay/` project
+(game-agnostic client transport module and Cloudflare Worker + Durable
+Object server); this repository keeps only thin puzzle adapters on top
+of it:
 
-- Client: browser app in `client/`
-- Server: Cloudflare Worker + Durable Object in `server/`
+- Client: browser app in `client/`, with `client/js/comm/network-manager.js`
+  as the puzzle adapter on the `multiplay` client module
+- Server: thin `server/` Cloudflare Worker + Durable Object built from
+  `multiplay/server` with a puzzle-specific session store
 - Transport: WebSocket for real-time updates, HTTP for room lifecycle
 - Session model: authoritative room session state persisted in Durable Object storage
 
@@ -27,14 +33,21 @@ Core idea:
   - Handles deferred initial sync (`pendingInitialSync`) until puzzle generation completes.
 
 - `client/js/comm/network-manager.js`
-  - Handles network lifecycle and protocol.
-  - Opens WebSocket, sends/receives room messages, applies remote state updates.
+  - Puzzle adapter on the `multiplay` client module (`createRoomClient`).
+  - Delegates the WebSocket transport, room lifecycle, and wire protocol to
+    `multiplay`; keeps all puzzle glue: applying remote state updates,
+    drag-lock handling, group membership rendering, and the DOM events
+    (`online:*`) consumed by the UI.
   - Integrates with drag/connect/disconnect events.
-  - Sends the client's `clientId` on room create (POST body) and join (WebSocket query param), and passes it to `GET /api/rooms` so the gallery lists only this client's rooms.
+  - Sends the client's `clientId` on room create (POST body) and join
+    (WebSocket query param), and passes it to `GET /api/rooms` so the
+    gallery lists only this client's rooms.
 
-- `client/js/comm/client-identity.js`
+- `multiplay/client/src/client-identity.js` (moved out of `client/js/comm/`)
   - Generates a stable `clientId` exactly once and persists it in `localStorage`, scoped to the app origin (the games URL).
   - Falls back to a session-only id when `localStorage` is unavailable.
+  - The puzzle adapter calls it with the storage key prefix
+    `puzzle.clientId.v1.` to keep the existing stored id.
 
 - `client/js/app.js`
   - Bootstraps URL parsing and startup flow.
@@ -47,16 +60,21 @@ Core idea:
 ### Server components
 
 - `server/src/worker.js`
-  - HTTP API for room create/list/join routes.
-  - CORS handling.
-  - Durable Object class `PuzzleRoom` with WebSocket handling and persisted room session state.
+  - Thin adapter: builds the worker via `createMultiplayWorker(puzzleSessionStore)`
+    from `multiplay/server` and re-exports its `GameRoom` class and `fetch` handler.
+  - HTTP API for room create/list/join routes, CORS handling, and the
+    Durable Object class `GameRoom` with WebSocket handling and persisted
+    room session state all live in `multiplay/server`.
 
 - `server/src/shared/puzzle-session.js`
   - Room state helpers:
   - `createPuzzleSession`, `applyMove`, `applyFullState`, `applyConfig`, `createInitState`.
+  - `puzzleSessionStore`: maps the generic `multiplay` session protocol onto
+    the puzzle session shape above (move/full-state payloads nested under
+    their keys, room metadata, init-state context).
 
 - `server/wrangler.toml`
-  - Durable Object binding `PUZZLE_ROOM`.
+  - Durable Object binding `GAME_ROOM` (class `GameRoom`).
   - KV namespace `ROOM_REGISTRY` for recent room metadata and per-client room membership.
 
 ## 3. Runtime Modes
@@ -223,7 +241,7 @@ Group ID rules (a `groupId` must mean the same group on every client):
 
 ## 8. HTTP API Surface
 
-Implemented in `server/src/worker.js`:
+Implemented in `multiplay/server` and wired up by `server/src/worker.js`:
 
 - `GET /health`
   - Health endpoint.
@@ -304,3 +322,5 @@ Current limitations:
 - `server/src/worker.js`
 - `server/src/shared/puzzle-session.js`
 - `server/wrangler.toml`
+- `multiplay/client/src/` (client transport module)
+- `multiplay/server/src/` (Worker + Durable Object server)

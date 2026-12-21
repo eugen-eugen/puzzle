@@ -13,7 +13,6 @@ vi.mock("@/js/logic/group-renderer.js", () => ({
 }));
 vi.mock("@/js/logic/piece-renderer.js", () => ({ getPieceElement: vi.fn() }));
 vi.mock("@/js/ui/display.js", () => ({ applyPieceTransform: vi.fn() }));
-vi.mock("@/js/comm/client-identity.js", () => ({ getClientId: () => "client" }));
 
 import { state } from "@/js/game-engine.js";
 import { groupManager } from "@/js/logic/group-manager.js";
