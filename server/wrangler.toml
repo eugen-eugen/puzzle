@@ -3,12 +3,12 @@ main = "src/worker.js"
 compatibility_date = "2026-07-14"
 
 [[durable_objects.bindings]]
-name = "PUZZLE_ROOM"
-class_name = "PuzzleRoom"
+name = "GAME_ROOM"
+class_name = "GameRoom"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["PuzzleRoom"]
+new_sqlite_classes = ["GameRoom"]
 
 [[kv_namespaces]]
 binding = "ROOM_REGISTRY"

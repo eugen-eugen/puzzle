@@ -1,5 +1,8 @@
-// network-manager.js - multiplayer transport for puzzle synchronization
-// Handles connection lifecycle, state sync, and conflict resolution.
+// network-manager.js - puzzle multiplayer adapter on the multiplay transport.
+// Handles connection lifecycle, state sync, and conflict resolution. The
+// generic room transport (HTTP room lifecycle, WebSocket channel, event
+// mapping) lives in the reusable "multiplay" package; this module keeps all
+// puzzle-specific glue: piece-group rendering, animations, and drag locks.
 
 import { state } from "../game-engine.js";
 import { gameTableController } from "../logic/game-table-controller.js";
@@ -25,7 +28,11 @@ import {
   PIECES_DISCONNECTED,
 } from "../constants/custom-events.js";
 import { registerGlobalEvent } from "../utils/event-util.js";
-import { getClientId } from "./client-identity.js";
+import {
+  createRoomClient,
+  fetchRecentRooms as fetchMultiplayRecentRooms,
+  getClientId,
+} from "multiplay";
 import {
   clearDragLocks,
   isPieceOrGroupLocked,
@@ -38,13 +45,17 @@ import {
 // ================================
 const SERVER_URL = "https://puzzle.jemo-prog.workers.dev";
 
+// Keep the puzzle's own client-id storage key so existing players keep their
+// identity across the transport extraction.
+function puzzleClientId() {
+  return getClientId({ storageKeyPrefix: "puzzle.clientId.v1." });
+}
+
 // ================================
 // Module State
 // ================================
-let client = null;
 let room = null;
 let isOnline = false;
-let localSessionId = null;
 
 const REMOTE_MOVE_EPSILON = 0.01;
 const REMOTE_MOVE_ANIMATION_MS = 260;
@@ -75,7 +86,7 @@ export function isOnlineMode() {
  * @returns {string|null}
  */
 export function getRoomId() {
-  return room?.id || null;
+  return room?.roomId || null;
 }
 
 /**
@@ -99,7 +110,7 @@ export function getPlayerRoster() {
  * @returns {string|null}
  */
 export function getOwnClientId() {
-  return room?.clientId || null;
+  return room?.ownClientId || null;
 }
 
 /**
@@ -108,17 +119,10 @@ export function getOwnClientId() {
  * @returns {Promise<Array<{roomId: string, imageUrl: string|null, pieceCount: number|null, createdAt: number}>>}
  */
 export async function fetchRecentRooms() {
-  try {
-    const clientId = encodeURIComponent(getClientId());
-    const response = await fetch(
-      `${SERVER_URL}/api/rooms?clientId=${clientId}`,
-    );
-    if (!response.ok) return [];
-    const data = await response.json();
-    return data.rooms || [];
-  } catch {
-    return [];
-  }
+  return fetchMultiplayRecentRooms({
+    serverUrl: SERVER_URL,
+    getClientId: puzzleClientId,
+  });
 }
 
 /**
@@ -133,7 +137,16 @@ export async function fetchRecentRooms() {
  *   sharing and the random name the server assigned to this player.
  */
 export async function startOnlineGame(config) {
-  room = await createWorkerRoom({
+  room = createRoomClient({ serverUrl: SERVER_URL, getClientId: puzzleClientId });
+
+  isOnline = true;
+  useClientGroupIdNamespace();
+
+  setupRoomListeners();
+
+  // The server assigns a random player name and delivers it inside the
+  // init_state join response; wait for it before handing control back.
+  const initState = await room.createRoom({
     imageUrl: config.imageUrl,
     pieceCount: config.pieceCount,
     noRotate: config.noRotate || false,
@@ -141,18 +154,8 @@ export async function startOnlineGame(config) {
     license: config.license || null,
   });
 
-  isOnline = true;
-  localSessionId = room.sessionId;
-  useClientGroupIdNamespace();
-
-  setupRoomListeners();
-
-  // The server assigns a random player name and delivers it inside the
-  // init_state join response; wait for it before handing control back.
-  const initState = await room.initState;
-
-  console.log(`[NetworkManager] Started online game: ${room.id}`);
-  return { roomId: room.id, playerName: initState.playerName };
+  console.log(`[NetworkManager] Started online game: ${room.roomId}`);
+  return { roomId: room.roomId, playerName: initState.playerName };
 }
 
 /**
@@ -162,18 +165,17 @@ export async function startOnlineGame(config) {
  *   where playerName is the random name the server assigned to this player.
  */
 export async function joinOnlineGame(roomId) {
-  room = await connectWorkerRoom(roomId);
+  room = createRoomClient({ serverUrl: SERVER_URL, getClientId: puzzleClientId });
 
   isOnline = true;
-  localSessionId = room.sessionId;
   useClientGroupIdNamespace();
 
   setupRoomListeners();
 
-  const initState = await room.initState;
+  const initState = await room.joinRoom(roomId);
 
   console.log(
-    `[NetworkManager] Joined game: ${room.id} (${initState.playerCount} players)`,
+    `[NetworkManager] Joined game: ${room.roomId} (${initState.playerCount} players)`,
   );
   return initState;
 }
@@ -189,7 +191,7 @@ export function sendFullState() {
   // Serialize full piece data (geometry + positions, no bitmaps)
   const pieces = state.pieces.map((piece) => piece.serialize(false));
 
-  room.send("full_state", { pieces });
+  room.sendFullState(pieces);
 }
 
 /**
@@ -199,7 +201,7 @@ export function sendFullState() {
 export function sendMove(movedPieces) {
   if (!room || !isOnline) return;
 
-  room.send("move", { pieces: movedPieces });
+  room.sendMove({ pieces: movedPieces });
 }
 
 /**
@@ -208,7 +210,7 @@ export function sendMove(movedPieces) {
  */
 export function sendConfig(config) {
   if (!room || !isOnline) return;
-  room.send("config", config);
+  room.sendConfig(config);
 }
 
 /**
@@ -216,11 +218,10 @@ export function sendConfig(config) {
  */
 export function disconnect() {
   if (room) {
-    room.leave();
+    room.disconnect();
     room = null;
   }
   isOnline = false;
-  localSessionId = null;
   remotelyMovedPieces.clear();
   locallyDraggedPieces.clear();
   activeDragLock = null;
@@ -266,9 +267,8 @@ function useClientGroupIdNamespace() {
 }
 
 function setupRoomListeners() {
-  const currentRoom = room;
-  room.onMessage("drag_lock", receiveDragLock);
-  room.onMessage("drag_unlock", (data) => {
+  room.on("drag-lock", receiveDragLock);
+  room.on("drag-unlock", (data) => {
     if (typeof data?.lockId !== "string") {
       console.warn("[NetworkManager] Invalid drag unlock:", data);
       return;
@@ -277,7 +277,7 @@ function setupRoomListeners() {
   });
 
   // Receive incremental state updates from other players
-  room.onMessage("state_update", (data) => {
+  room.on("move", (data) => {
     if (!data.pieces) return;
 
     const updatedGroupIds = new Set();
@@ -425,11 +425,10 @@ function setupRoomListeners() {
     }
   });
 
-  // Receive player count updates
-  room.onMessage("player_count", (data) => {
-    const previousCount = room.playerCount;
-    room.playerCount = data.count ?? room.playerCount ?? 1;
-    if (room.playerCount > previousCount && activeDragLock &&
+  // Receive player count updates; a new player renews an active drag lock so
+  // the joining player does not steal pieces still being dragged.
+  room.on("player-count", (data) => {
+    if (data.count > data.previousCount && activeDragLock &&
         Date.now() - activeDragLock.sentAt < DRAG_LOCK_TIMEOUT_MS) {
       room.send("drag_lock", {
         lockId: activeDragLock.lockId,
@@ -438,33 +437,33 @@ function setupRoomListeners() {
       });
     }
     document.dispatchEvent(
-      new CustomEvent("online:player_count", { detail: data }),
+      new CustomEvent("online:player_count", {
+        detail: { count: data.count },
+      }),
     );
   });
 
-  // Receive player roster updates: replace the roster wholesale and carry
-  // the join and leave changes against the previous roster in the event.
-  room.onMessage("player_roster", (data) => {
-    const previous = room.players || [];
-    const players = Array.isArray(data?.players) ? data.players : [];
-    const previousIds = new Set(previous.map((player) => player.clientId));
-    const currentIds = new Set(players.map((player) => player.clientId));
-    room.players = players;
+  // The transport diffs roster changes; carry them in the same puzzle event
+  // shape (players plus the joined/left changes against the previous roster).
+  room.on("peer-joined", (data) => {
     document.dispatchEvent(
       new CustomEvent("online:player_roster", {
-        detail: {
-          players,
-          joined: players.filter((player) => !previousIds.has(player.clientId)),
-          left: previous.filter((player) => !currentIds.has(player.clientId)),
-        },
+        detail: { players: data.players, joined: data.joined, left: [] },
+      }),
+    );
+  });
+
+  room.on("peer-left", (data) => {
+    document.dispatchEvent(
+      new CustomEvent("online:player_roster", {
+        detail: { players: data.players, joined: [], left: data.left },
       }),
     );
   });
 
   // Handle disconnection
-  room.onLeave((code) => {
-    if (room !== currentRoom) return;
-    console.log(`[NetworkManager] Disconnected (code: ${code})`);
+  room.on("disconnected", (data) => {
+    console.log(`[NetworkManager] Disconnected (code: ${data?.code})`);
     isOnline = false;
     locallyDraggedPieces.clear();
     activeDragLock = null;
@@ -512,95 +511,6 @@ function animateRemoteMove(element, fromLeft, fromTop, toLeft, toTop) {
   setTimeout(() => {
     element.classList.remove("remote-move-flash");
   }, REMOTE_MOVE_ANIMATION_MS + 30);
-}
-
-async function createWorkerRoom(config) {
-  const response = await fetch(`${SERVER_URL}/api/rooms`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...config, clientId: getClientId() }),
-  });
-  if (!response.ok) {
-    throw new Error(`Failed to create room (${response.status})`);
-  }
-
-  const { roomId } = await response.json();
-  return connectWorkerRoom(roomId);
-}
-
-async function connectWorkerRoom(roomId) {
-  const clientId = encodeURIComponent(getClientId());
-  const wsUrl = `${SERVER_URL.replace(/^https:/, "wss:").replace(/^http:/, "ws:")}/api/rooms/${roomId}?clientId=${clientId}`;
-  const socket = new WebSocket(wsUrl);
-  socket.binaryType = "arraybuffer";
-
-  const listeners = new Map();
-  const leaveHandlers = new Set();
-  const pending = [];
-  let resolveInitState = null;
-  const initState = new Promise((resolve) => {
-    resolveInitState = resolve;
-  });
-
-  const roomLike = {
-    id: roomId,
-    sessionId: roomId,
-    playerCount: 1,
-    clientId: null,
-    players: [],
-    initState,
-    onMessage(type, callback) {
-      if (!listeners.has(type)) listeners.set(type, new Set());
-      listeners.get(type).add(callback);
-    },
-    onLeave(callback) {
-      leaveHandlers.add(callback);
-    },
-    send(type, data) {
-      const payload = JSON.stringify({ type, data });
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(payload);
-        return;
-      }
-      pending.push(payload);
-    },
-    leave() {
-      socket.close(1000, "client leave");
-    },
-  };
-
-  await new Promise((resolve, reject) => {
-    socket.addEventListener("open", () => {
-      for (const message of pending.splice(0)) socket.send(message);
-      resolve();
-    });
-    socket.addEventListener("message", (event) => {
-      const message = JSON.parse(event.data);
-      if (!message || typeof message !== "object") return;
-
-      if (message.type === "init_state") {
-        roomLike.playerCount = message.payload?.playerCount ?? 1;
-        // Baseline the own client ID and the player roster silently from the
-        // join response; later join and leave changes arrive as player_roster.
-        roomLike.clientId = message.payload?.clientId ?? null;
-        roomLike.players = message.payload?.players ?? [];
-        resolveInitState?.(message.payload);
-      }
-
-      const callbacks = listeners.get(message.type);
-      if (callbacks) {
-        for (const callback of callbacks) callback(message.payload);
-      }
-    });
-    socket.addEventListener("close", (event) => {
-      for (const callback of leaveHandlers) callback(event.code);
-    });
-    socket.addEventListener("error", () =>
-      reject(new Error(`Failed to connect to ${wsUrl}`)),
-    );
-  });
-
-  return roomLike;
 }
 
 /**

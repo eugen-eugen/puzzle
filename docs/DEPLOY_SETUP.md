@@ -18,6 +18,26 @@ This repository uses GitHub Actions to build and deploy the puzzle application:
    - Only remote pictures included
    - Deployed at: https://eugen-eugen.github.io/pzl/
 
+## Multiplayer Worker Deployment
+
+The multiplayer server is a Cloudflare Worker deployed from this
+repository's thin `server/` directory with Wrangler; the reusable
+multiplayer core (rooms, wire protocol, Durable Object) lives in the
+sibling `multiplay/` project, which `server/` consumes as a dependency.
+
+```bash
+cd server
+npm install
+npx wrangler deploy
+```
+
+This deploys the `puzzle` Worker (see `server/wrangler.toml`), including
+the `GAME_ROOM` Durable Object and the `ROOM_REGISTRY` KV namespace, at
+https://puzzle.jemo-prog.workers.dev. The former Colyseus-based
+deployment is retired; the wire protocol and client integration are
+unchanged. The `multiplay/` project itself is developed as its own
+repository (`eugen-eugen/multiplay`) and can be reused by similar games.
+
 ## Required Setup
 
 ### Cloudflare Pages

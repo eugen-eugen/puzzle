@@ -13,7 +13,7 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { default: worker, PuzzleRoom } = await import("../src/worker.js");
+const { default: worker, GameRoom } = await import("../src/worker.js");
 hooks.deregister();
 
 beforeEach(() => {
@@ -28,7 +28,7 @@ test("WebSocket join tracks the entire KV update without delaying or replacing t
   const write = Promise.withResolvers();
   const writing = Promise.withResolvers();
   const upgradeResponse = { status: 101, webSocket: {} };
-  const membership = { roomId: "room1", imageUrl: "puzzle.png", pieceCount: 20, createdAt: 123 };
+  const membership = { roomId: "room1", createdAt: 123 };
   const get = mock.fn(async (key) => (key === "client_rooms.client1" ? read.promise : [membership]));
   const put = mock.fn((...args) => {
     writing.resolve(args);
@@ -36,10 +36,10 @@ test("WebSocket join tracks the entire KV update without delaying or replacing t
   });
   const waitUntil = mock.fn();
   const env = {
-    PUZZLE_ROOM: { getByName: () => ({ fetch: async () => upgradeResponse }) },
+    GAME_ROOM: { getByName: () => ({ fetch: async () => upgradeResponse }) },
     ROOM_REGISTRY: { get, put },
   };
-  const request = new Request("https://puzzle.test/api/rooms/room1?clientId=client1", {
+  const request = new Request("https://multiplay.test/api/rooms/room1?clientId=client1", {
     headers: { Upgrade: "websocket" },
   });
 
@@ -73,7 +73,7 @@ test("WebSocket join logs background KV write failures", async () => {
   const error = new Error("KV write failed");
   const waitUntil = mock.fn();
   const env = {
-    PUZZLE_ROOM: { getByName: () => ({ fetch: async () => ({ status: 101 }) }) },
+    GAME_ROOM: { getByName: () => ({ fetch: async () => ({ status: 101 }) }) },
     ROOM_REGISTRY: {
       get: async () => [],
       put: async () => {
@@ -81,7 +81,7 @@ test("WebSocket join logs background KV write failures", async () => {
       },
     },
   };
-  const request = new Request("https://puzzle.test/api/rooms/room1?clientId=client1", {
+  const request = new Request("https://multiplay.test/api/rooms/room1?clientId=client1", {
     headers: { Upgrade: "websocket" },
   });
 
@@ -90,7 +90,7 @@ test("WebSocket join logs background KV write failures", async () => {
   await waitUntil.mock.calls[0].arguments[0];
 
   assert.deepEqual(console.error.mock.calls[0].arguments, [
-    "[PuzzleRoom] Failed to record room membership:",
+    "[Multiplay] Failed to record room membership:",
     error,
   ]);
 });
@@ -100,7 +100,7 @@ test("POST room creation still awaits the membership write", async () => {
   const writing = Promise.withResolvers();
   const waitUntil = mock.fn();
   const env = {
-    PUZZLE_ROOM: { getByName: () => ({ fetch: async () => new Response("ok") }) },
+    GAME_ROOM: { getByName: () => ({ fetch: async () => new Response("ok") }) },
     ROOM_REGISTRY: {
       get: async () => [],
       put: async (key) => {
@@ -111,7 +111,7 @@ test("POST room creation still awaits the membership write", async () => {
       },
     },
   };
-  const request = new Request("https://puzzle.test/api/rooms", {
+  const request = new Request("https://multiplay.test/api/rooms", {
     method: "POST",
     body: JSON.stringify({ clientId: "client1" }),
   });
@@ -138,7 +138,7 @@ test("drag locks are broadcast to other players without persisting session state
     getWebSockets: () => [sender, receiver],
     storage: { put },
   };
-  const room = new PuzzleRoom(ctx, {});
+  const room = new GameRoom(ctx, {});
 
   for (const [type, data] of [
     ["drag_lock", { lockId: "token", pieceIds: [1, 2] }],
@@ -203,7 +203,7 @@ test("init_state assigns unique player names to sockets joining the same room", 
       acceptWebSocket: (ws) => sockets.push(ws),
       storage: { put: mock.fn(), setAlarm: mock.fn() },
     };
-    const room = new PuzzleRoom(ctx, {});
+    const room = new GameRoom(ctx, {});
 
     room.handleWebSocket("room1");
     room.handleWebSocket("room1");
@@ -266,7 +266,7 @@ test("player_roster drops the leaving player when a client disconnects", async (
     getWebSockets: () => [seated, leaver],
     storage: { put: mock.fn() },
   };
-  const room = new PuzzleRoom(ctx, {});
+  const room = new GameRoom(ctx, {});
 
   await room.webSocketClose(leaver, 1000, "bye");
 
