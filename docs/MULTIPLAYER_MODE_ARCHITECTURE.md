@@ -5,10 +5,10 @@ This document explains how online multiplayer is structured in the puzzle projec
 ## 1. High-Level Design
 
 The multiplayer implementation uses a client-server architecture. The
-reusable multiplayer core lives in the sibling `multiplay/` project
-(game-agnostic client transport module and Cloudflare Worker + Durable
-Object server); this repository keeps only thin puzzle adapters on top
-of it:
+reusable multiplayer core lives in the separate `multiplay` project
+(repository `eugen-eugen/multiplay`; game-agnostic client transport module
+and Cloudflare Worker + Durable Object server); this repository keeps only
+thin puzzle adapters on top of it:
 
 - Client: browser app in `client/`, with `client/js/comm/network-manager.js`
   as the puzzle adapter on the `multiplay` client module
@@ -43,7 +43,8 @@ Core idea:
     (WebSocket query param), and passes it to `GET /api/rooms` so the
     gallery lists only this client's rooms.
 
-- `multiplay/client/src/client-identity.js` (moved out of `client/js/comm/`)
+- `multiplay/client/src/client-identity.js` in the `multiplay` project
+  (moved out of `client/js/comm/`)
   - Generates a stable `clientId` exactly once and persists it in `localStorage`, scoped to the app origin (the games URL).
   - Falls back to a session-only id when `localStorage` is unavailable.
   - The puzzle adapter calls it with the storage key prefix
@@ -322,5 +323,5 @@ Current limitations:
 - `server/src/worker.js`
 - `server/src/shared/puzzle-session.js`
 - `server/wrangler.toml`
-- `multiplay/client/src/` (client transport module)
-- `multiplay/server/src/` (Worker + Durable Object server)
+- `multiplay/client/src/` in the `multiplay` project (client transport module)
+- `multiplay/server/src/` in the `multiplay` project (Worker + Durable Object server)

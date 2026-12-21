@@ -22,7 +22,7 @@
   "license": "ISC",
   "dependencies": {
     "graphlib": "^2.1.8",
-    "multiplay": "file:../multiplay"
+    "multiplay": "github:eugen-eugen/multiplay"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.8",

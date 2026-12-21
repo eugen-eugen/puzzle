@@ -6,6 +6,6 @@
     "test": "node --test test"
   },
   "dependencies": {
-    "multiplay": "file:../multiplay"
+    "multiplay": "github:eugen-eugen/multiplay"
   }
 }
