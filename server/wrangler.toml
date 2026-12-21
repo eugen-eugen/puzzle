@@ -8,7 +8,12 @@ class_name = "GameRoom"
 
 [[migrations]]
 tag = "v1"
+new_sqlite_classes = ["PuzzleRoom"]
+
+[[migrations]]
+tag = "v2"
 new_sqlite_classes = ["GameRoom"]
+deleted_classes = ["PuzzleRoom"]
 
 [[kv_namespaces]]
 binding = "ROOM_REGISTRY"
